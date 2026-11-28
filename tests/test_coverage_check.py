@@ -59,3 +59,11 @@ def test_provisions_cited_by_judgments_are_found():
              "suit under section 42 of the Specific Relief Act"]
     out = provisions_cited_in(texts, idx, have.__contains__, ["PPC_1860_SEC_471"], limit=8)
     assert set(out) == {"PPC_1860_SEC_467", "QSO_1984_ART_95", "REGISTRATION_1908_SEC_33", "SRA_1877_SEC_42"}
+
+
+def test_fraudulent_transfer_and_female_heir_topics():
+    ids = provisions_for_topics("My client's ex-husband gifted his house to his brother while her maintenance suit was pending")
+    assert "TPA_1882_SEC_53" in ids
+    ids = provisions_for_topics("Challenge by female legal heir to fraudulent relinquishment deed or Tamleek")
+    assert "QSO_1984_ART_117" in ids and "SRA_1877_SEC_42" in ids
+    assert "TPA_1882_SEC_53" not in provisions_for_topics("What are the grounds for bail under CrPC?")
