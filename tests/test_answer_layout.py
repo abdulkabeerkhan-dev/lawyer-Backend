@@ -107,3 +107,17 @@ def test_court_coded_id_finds_that_courts_case(monkeypatch):
     assert main.lookup_court_coded_citation("2012_PLD_SC_92")["neutral_citation"] == "PLD 2012 SC 92"
     assert main.lookup_court_coded_citation("2012_PLD_PESH_92")["neutral_citation"] == "PLD 2012 Pesh 92"
     assert main.lookup_court_coded_citation("2012_PLD_92") is None
+
+
+def test_precedent_note_explains_relevance_to_the_query():
+    pack = BoundedEvidencePack()
+    e1 = pack.add_case_precedent(citation="2012 SCMR 91", case_title="A v B", court="Supreme Court of Pakistan",
+                                 ratio="HEADNOTE: x---Tenant bound to pay the rent fixed by the Rent Controller.")
+    memo = {"answer": "Eviction lies for default. [E1]", "claims": [],
+            "precedent_notes": [{"evidence_id": e1,
+                                 "relevant_part": "the tenant was bound to pay the rent fixed by the Rent Controller",
+                                 "relevance": "Your tenant has not paid the fixed rent for three months, so default is made out."}]}
+    md = render_layer8_markdown(memo, pack, object())
+    assert "**Relevant part of the judgment:** the tenant was bound to pay" in md
+    assert "**Why it matters for your query:** Your tenant has not paid" in md
+    assert "**What the court held:**" in md
