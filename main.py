@@ -14255,6 +14255,26 @@ def is_valid_uuid(val: str) -> bool:
 
 
 
+_CITATION_COURT_FORMS = {"SC": ["SC"], "LAH": ["Lah", "Lahore"], "PESH": ["Pesh", "Peshawar"],
+                         "KAR": ["Kar", "Karachi", "Sindh"], "QTA": ["Quetta", "Bal"], "ISL": ["Isl", "Islamabad"],
+                         "FSC": ["FSC"]}
+
+
+def lookup_court_coded_citation(raw_id: str) -> Optional[Dict[str, Any]]:
+    """'2012_PLD_SC_92' -> the full_judgments row cited 'PLD 2012 SC 92' (one exact match only)."""
+    m = re.match(r"^((?:19|20)\d\d)[_\s]+([A-Z]+)[_\s]+([A-Z]+)[_\s]+(\d{1,5})$", str(raw_id or "").strip().upper())
+    if not m or not supabase:
+        return None
+    from core.case_store import _ID_COURT
+    year, journal, court, page = m.groups()
+    code = _ID_COURT.get(court)
+    if not code or code not in _CITATION_COURT_FORMS:
+        return None
+    cands = [f"{journal} {year} {form} {int(page)}" for form in _CITATION_COURT_FORMS[code]]
+    rows = supabase.table("full_judgments").select("*").in_("neutral_citation", cands).limit(2).execute().data or []
+    return rows[0] if len(rows) == 1 else None
+
+
 def find_judgment_by_id_or_canonical(target_id: str) -> Dict[str, Any]:
 
     decoded_id = urllib.parse.unquote(target_id).strip()
@@ -14385,6 +14405,16 @@ def find_judgment_by_id_or_canonical(target_id: str) -> Dict[str, Any]:
                 pass
 
         return rec_dict
+
+    # Court-coded ids ("2012_PLD_SC_92"): PLD and YLR number each court's series separately, so
+    # that court's reported citation is looked up first. The store lookups below match
+    # year/journal/page only and returned e.g. PLD 2012 Peshawar 92 for PLD 2012 SC 92.
+    try:
+        _court_rec = lookup_court_coded_citation(decoded_id)
+        if _court_rec:
+            return _sanitize_record(_court_rec)
+    except Exception as _court_err:
+        print(f"⚠️ court-coded lookup skipped: {type(_court_err).__name__}", file=sys.stderr)
 
     # 0. Primary store: Supabase full_judgments (text from R2) via core.case_store
     try:
