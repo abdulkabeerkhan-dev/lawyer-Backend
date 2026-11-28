@@ -60,6 +60,7 @@ CONCEPTUAL_FACTUAL_PATTERNS = [
     {
         "id": "SPECIFIC_PERFORMANCE_SALE",
         "keywords": [
+            "execute the sale deed", "refused to execute", "refuses to execute", "advance money", "earnest money", "sale agreement", "agreement of sale", "oral agreement to sell", "verbal agreement to sell",
             "specific performance", "agreement to sell", "sale deed of plot",
             "advance money on sale", "earnest money for plot", "token money for property",
             "refused to execute sale deed", "refused to register sale deed", "suit for specific performance"
@@ -87,6 +88,7 @@ CONCEPTUAL_FACTUAL_PATTERNS = [
     {
         "id": "CHEQUE_DISHONOUR",
         "keywords": [
+            "cheque bounced", "cheque was bounced", "cheque has bounced", "cheque got bounced", "insufficient funds", "lack of funds", "cheque was dishonoured", "cheque was dishonored", "cheque returned",
             "cheque returned unpaid", "cheque dishonour", "dishonoured cheque", "dishonored cheque",
             "bounced cheque", "bounce cheque", "lack of funds on cheque", "insufficient funds on cheque",
             "dishonestly issuing a cheque", "punishment for dishonestly issuing a cheque",

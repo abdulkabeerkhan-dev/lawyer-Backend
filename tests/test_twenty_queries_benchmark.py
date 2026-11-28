@@ -1,3 +1,4 @@
+import re
 # tests/test_twenty_queries_benchmark.py
 """
 Definitive 20-Query Legal Benchmark Suite for Section AI (Layers 1-8).
@@ -62,7 +63,9 @@ def test_q1_money_lent_limitation():
     """
     rendered_md, report, _ = execute_structured_memo_pipeline(memo_json, pack)
     assert report.is_memo_verified is True
-    assert "✓ VERIFIED RESEARCH MEMORANDUM" in rendered_md
+    # The memo layout no longer carries a "VERIFIED" banner; check its sections instead.
+    assert rendered_md.startswith("### Direct Legal Opinion")
+    assert "Statutory Provisions Relied On" in rendered_md
     assert "Section 57" not in rendered_md
     assert "Section 264" not in rendered_md
 
@@ -352,7 +355,7 @@ def test_q21_cheque_dishonour_fact_pattern():
     # Verify Section 489-F PPC text is authentic
     ppc_item = next(it for it in pack.items.values() if it.number == "489F")
     assert "dishonestly issues a cheque" in ppc_item.text.lower()
-    assert "repayment of a loan" in ppc_item.text.lower()
+    assert re.search(r"re-?payment of a loan", ppc_item.text.lower())  # official text: "re-payment"
 
     # Verify structured memo pipeline
     memo_json = """

@@ -1,3 +1,4 @@
+import re
 """
 tests/test_statute_regression_suite.py
 
@@ -63,7 +64,9 @@ def test_query_1_money_lent_limitation():
     rendered_md, report, _ = execute_structured_memo_pipeline(memo_json, pack)
     assert report.is_memo_verified is True
     assert rendered_md.startswith("### Direct Legal Opinion")
-    assert "✓ VERIFIED RESEARCH MEMORANDUM" in rendered_md
+    # The memo layout no longer carries a "VERIFIED" banner; check its sections instead.
+    assert rendered_md.startswith("### Direct Legal Opinion")
+    assert "Statutory Provisions Relied On" in rendered_md
     assert "Section 264" not in rendered_md
     assert "Section 57" not in rendered_md
 
