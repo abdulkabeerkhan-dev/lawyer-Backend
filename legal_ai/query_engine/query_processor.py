@@ -6319,6 +6319,7 @@ async def process_query_job_legal_ai(
 
 
 
+                "brief": _brief,
                 "answer": clean_answer,
 
 
