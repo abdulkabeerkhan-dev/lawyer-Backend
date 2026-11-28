@@ -14279,6 +14279,34 @@ def lookup_court_coded_citation(raw_id: str) -> Optional[Dict[str, Any]]:
     return rows[0] if len(rows) == 1 else None
 
 
+def hydrate_judgment_from_index(rec: Dict[str, Any], timeout_s: float = 8.0) -> Dict[str, Any]:
+    """Judgment records without text (content_status "unavailable") are rebuilt from the
+    judgments index chunks, so the reader shows the judgment instead of an empty drawer."""
+    if not isinstance(rec, dict) or str(rec.get("full_text") or "").strip():
+        return rec
+    try:
+        from legal_ai.storage.text_hydration import citation_key, court_code, fetch_case_texts
+        key = citation_key(rec.get("neutral_citation") or rec.get("citation") or rec.get("case_id") or rec.get("id"))
+        if not key:
+            return rec
+        court = court_code(rec.get("court_name") or rec.get("court"))
+        got = fetch_case_texts([(key, court)], timeout_s=timeout_s)
+        texts = got.get((key, court)) or (fetch_case_texts([(key, None)], timeout_s=timeout_s).get((key, None)) if court else None)
+        if texts and texts.get("full_text"):
+            rec["full_text"] = texts["full_text"]
+            rec.setdefault("headnote", texts.get("headnote") or "")
+            if not rec.get("headnote"):
+                rec["headnote"] = texts.get("headnote") or ""
+            words = len(texts["full_text"].split())
+            rec["content_level"] = "full_judgment" if words >= 300 else "headnote_only"
+            rec["content_type"] = "full_text" if words >= 300 else "headnote_only"
+            rec["content_status"] = "available"
+            rec["is_headnote"] = words < 300
+    except Exception as err:
+        print(f"[JudgmentReader] index hydration skipped: {err}", file=sys.stderr, flush=True)
+    return rec
+
+
 def find_judgment_by_id_or_canonical(target_id: str) -> Dict[str, Any]:
 
     decoded_id = urllib.parse.unquote(target_id).strip()
@@ -14755,6 +14783,7 @@ async def get_api_judgment_endpoint(
     match_record = find_judgment_by_id_or_canonical(judgment_id)
     if not match_record:
         raise HTTPException(status_code=404, detail=f"Judgment '{judgment_id}' not found.")
+    match_record = await asyncio.to_thread(hydrate_judgment_from_index, match_record)
     match_record["full_text"] = format_clean_judgment_paragraphs(match_record.get("full_text", ""))
     return match_record
 
@@ -14782,6 +14811,7 @@ async def get_full_judgment(
     match_record = find_judgment_by_id_or_canonical(case_id)
     if not match_record:
         raise HTTPException(status_code=404, detail=f"Judgment '{case_id}' not found.")
+    match_record = await asyncio.to_thread(hydrate_judgment_from_index, match_record)
     match_record["full_text"] = format_clean_judgment_paragraphs(match_record.get("full_text", ""))
     return match_record
 
