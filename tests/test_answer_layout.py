@@ -144,3 +144,12 @@ def test_brief_numbers_only_relied_authorities():
     assert b["points"] == [{"heading": "Default without notice", "text": "No demand notice is needed.", "sources": [1]}]
     assert b["key_facts"][0]["sources"] == [1] and b["verify"] == ["Check the agreement [1]."]
     assert b["gaps"] == ["limitation period"] and b["follow_ups"] == ["Is registration mandatory?"]
+
+
+def test_schedule_json_text_is_readable():
+    from legal_ai.synthesis.structured_memo_engine import readable_statute_text
+
+    raw = '{"section": "489-F", "bailable": "Not bailable", "source_url": "https://x", "verification_status": "VERIFIED"}'
+    out = readable_statute_text(raw)
+    assert out == "Section: 489-F\nBailable: Not bailable"
+    assert readable_statute_text("Whoever dishonestly issues") == "Whoever dishonestly issues"
