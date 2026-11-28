@@ -15321,6 +15321,71 @@ def send_clerk_invitation(email: str, full_name: str = "", firm_name: str = "") 
     return "failed"
 
 
+class PasswordSignInPayload(BaseModel):
+    email: str = Field(..., max_length=254)
+    password: str = Field(..., min_length=1, max_length=256)
+
+
+_PW_LOCK = threading.Lock()
+_PW_FAILS_BY_EMAIL: Dict[str, List[float]] = {}
+_PW_TRIES_BY_IP: Dict[str, List[float]] = {}
+PW_MAX_FAILS_PER_EMAIL = 5          # wrong passwords before the email is locked ...
+PW_EMAIL_LOCK_SECONDS = 15 * 60     # ... for this long
+PW_MAX_TRIES_PER_IP = 20            # sign-in attempts per IP ...
+PW_IP_WINDOW_SECONDS = 10 * 60      # ... per window
+_SIGN_IN_FAILED = "Invalid email or password."
+
+
+def _recent(stamps: List[float], window: float, now: float) -> List[float]:
+    return [t for t in stamps if now - t < window]
+
+
+@app.post("/auth/password-sign-in")
+async def password_sign_in(payload: PasswordSignInPayload, request: Request):
+    """Email + password sign-in without Clerk's new-device email code ("client trust"), which the
+    owner asked to remove. The password is checked with Clerk's verify_password; on success the
+    browser receives a one-time sign-in ticket (2 minutes) and completes the sign-in with it.
+    Brute force is bounded per email (5 failures -> 15 minute lock) and per IP (20 tries / 10 min);
+    every failure returns the same message, so the endpoint does not reveal which emails exist."""
+    email = payload.email.strip().lower()
+    ip = get_real_client_ip(request) or "unknown"
+    now = time.time()
+    with _PW_LOCK:
+        tries = _recent(_PW_TRIES_BY_IP.get(ip, []), PW_IP_WINDOW_SECONDS, now)
+        if len(tries) >= PW_MAX_TRIES_PER_IP:
+            raise HTTPException(status_code=429, detail="Too many sign-in attempts. Please wait a few minutes.")
+        _PW_TRIES_BY_IP[ip] = tries + [now]
+        fails = _recent(_PW_FAILS_BY_EMAIL.get(email, []), PW_EMAIL_LOCK_SECONDS, now)
+        _PW_FAILS_BY_EMAIL[email] = fails
+        if len(fails) >= PW_MAX_FAILS_PER_EMAIL:
+            raise HTTPException(status_code=429, detail="Too many failed attempts for this account. Try again in 15 minutes or use an email code.")
+
+    def _fail():
+        with _PW_LOCK:
+            _PW_FAILS_BY_EMAIL.setdefault(email, []).append(time.time())
+        return HTTPException(status_code=401, detail=_SIGN_IN_FAILED)
+
+    if not _EMAIL_RE.match(email):
+        raise _fail()
+    found = await asyncio.to_thread(clerk_backend_request, "GET", "/users?email_address=" + urllib.parse.quote(email))
+    user = found[0] if isinstance(found, list) and found else None
+    if not user or user.get("banned") or user.get("locked") or not user.get("password_enabled"):
+        raise _fail()
+    if await asyncio.to_thread(is_user_deactivated, user["id"]):
+        raise _fail()
+    verified = await asyncio.to_thread(clerk_backend_request, "POST", f"/users/{user['id']}/verify_password",
+                                       {"password": payload.password})
+    if not (isinstance(verified, dict) and verified.get("verified")):
+        raise _fail()
+    ticket = await asyncio.to_thread(clerk_backend_request, "POST", "/sign_in_tokens",
+                                     {"user_id": user["id"], "expires_in_seconds": 120})
+    if not (isinstance(ticket, dict) and ticket.get("token")):
+        raise HTTPException(status_code=503, detail="Sign-in is temporarily unavailable. Please use an email code.")
+    with _PW_LOCK:
+        _PW_FAILS_BY_EMAIL.pop(email, None)
+    return {"ticket": ticket["token"]}
+
+
 @app.post("/request-access")
 async def register_access_request(request_payload: AccessRegistration, request: Request):
     """Every access request is invited straight away (owner's choice, Nov 2026): the request is
