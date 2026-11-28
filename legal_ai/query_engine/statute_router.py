@@ -1145,3 +1145,32 @@ def _convert_to_legal_unit_record(rec: Dict[str, Any], canonical_id: str) -> Leg
         checksum=chk,
         source_url=rec.get("source_url") or ""
     )
+
+
+def _unit_key(title: Any, unit: Any, number: Any) -> str:
+    return f"{str(title or '').lower()}|{str(unit or '').lower()}|{str(number or '').upper()}"
+
+
+async def add_coverage_provisions(pack: BoundedEvidencePack, query_text: str) -> List[str]:
+    """Ask the coverage check which provisions the pack lacks and add the ones we hold."""
+    from core.unified_statute_store import get_unified_statute_store
+    from legal_ai.query_engine.coverage_check import missing_provision_ids
+    store = get_unified_statute_store()
+    statutes = [it for it in pack.items.values() if it.item_type == "statute_unit"]
+    labels = [f"{it.statute_title}, {it.unit_type or 'section'} {it.number}"
+              + (f" ({it.heading_description})" if it.heading_description else "") for it in statutes]
+    have = {_unit_key(it.statute_title, it.unit_type, it.number) for it in statutes}
+    ids = await missing_provision_ids(query_text, labels, [], store)
+    added: List[str] = []
+    for cid in ids:
+        units: List[LegalUnitRecord] = []
+        if not _fetch_and_add(cid, store, set(), units):
+            continue
+        u = units[0]
+        key = _unit_key(u.statute_title, u.unit_type, u.number)
+        if key in have:
+            continue
+        have.add(key)
+        pack.add_legal_unit(u, pull_linked_caveats=True)
+        added.append(cid)
+    return added
