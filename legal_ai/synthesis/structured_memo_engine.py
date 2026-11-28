@@ -36,7 +36,8 @@ HARD NON-NEGOTIABLE GROUNDING RULES:
 5. VERBATIM STATUTORY QUOTES: When quoting statutory language, quote the exact text provided in the pack in double quotation marks.
 6. RECORDED RATIO DECIDENDI ONLY: For judicial precedents, state only the ratio decidendi as recorded in the pack. Never invent or synthesize unrecorded holdings.
 7. HONEST NOT FOUND REPORTING: If the evidence pack does not answer a sub-issue, you MUST state so under `not_found[]`. Failing visibly beats looking complete.
-8. STRICT JSON SCHEMA: You MUST format your entire response as a single, valid JSON object conforming exactly to the schema below. Do NOT output free conversational prose outside the JSON.
+8. PRECEDENT NOTES: For EVERY judicial precedent you rely on, add one entry to `precedent_notes[]` giving (a) `relevant_part`: the specific point of that judgment, taken from its recorded text in the pack (quote short phrases), that bears on the advocate's question, and (b) `relevance`: one or two sentences on how that point applies to the advocate's facts or question. Do not add notes for precedents you do not rely on.
+9. STRICT JSON SCHEMA: You MUST format your entire response as a single, valid JSON object conforming exactly to the schema below. Do NOT output free conversational prose outside the JSON.
 
 REQUIRED JSON SCHEMA:
 {
@@ -55,6 +56,13 @@ REQUIRED JSON SCHEMA:
   ],
   "open_questions": [
     "Factual or evidentiary questions requiring clarification from the client or trial court record (e.g. whether time was of the essence under Section 55 Contract Act, 1872)."
+  ],
+  "precedent_notes": [
+    {
+      "evidence_id": "E13",
+      "relevant_part": "The point of this judgment, from its recorded text, that bears on the query.",
+      "relevance": "How that point applies to the advocate's facts or question."
+    }
   ]
 }
 """
@@ -266,6 +274,11 @@ def render_layer8_markdown(
             if stmt:
                 claims_by_id.setdefault(str(eid), []).append(stmt)
     cited_ids += re.findall(r"\[(E\d+)\]", raw_ans)
+    notes: Dict[str, Dict[str, str]] = {}
+    for n in memo_payload.get("precedent_notes") or []:
+        if isinstance(n, dict) and n.get("evidence_id"):
+            notes[str(n["evidence_id"]).strip("[] ")] = n
+    cited_ids += list(notes)
     cited = set(cited_ids)
 
     # Statutory provisions the answer cites (not every provision the search admitted)
@@ -319,8 +332,15 @@ def render_layer8_markdown(
             lines.append(f"**{heading}**")
             yr = re.search(r"\b(1[89]\d\d|20\d\d)\b", it.citation or "")
             lines.append(f"- **Court:** {it.court} | **Year:** {yr.group(1) if yr else (it.year or 'N/A')}")
+            note = notes.get(it.id) or {}
+            part = str(note.get("relevant_part") or "").strip()
+            rel = str(note.get("relevance") or "").strip()
+            if part:
+                lines.append(f"- **Relevant part of the judgment:** {part}")
+            if rel:
+                lines.append(f"- **Why it matters for your query:** {rel}")
             why = claims_by_id.get(it.id, [])
-            if why:
+            if why and not rel:
                 lines.append("- **Why it is cited:** " + " ".join(dict.fromkeys(why)))
             held = _holding_extract(it.ratio)
             if held:
