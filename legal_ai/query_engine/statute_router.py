@@ -1097,6 +1097,9 @@ def _convert_to_legal_unit_record(rec: Dict[str, Any], canonical_id: str) -> Leg
             num = re.sub(r'^(?:section|sec\.?|s\.)\s*', '', raw_num, flags=re.I).strip()
         if rec.get("provision_type") == "clause" and "(" in num:
             u_type = "section"
+        elif "_SEC_" in canonical_id and (rec.get("provision_type") or "section") in ("order", "article", "rule"):
+            # The id says section; a stray provision_type ("order") made PRPA s.28 show as "Order 28".
+            u_type = "section"
         else:
             u_type = rec.get("provision_type") or "section"
         parent = rec.get("parent")
