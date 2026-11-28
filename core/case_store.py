@@ -399,10 +399,38 @@ _TITLE_STOP = {"THE", "AND", "VS", "VERSUS", "STATE", "OTHERS", "OTHER", "THROUG
                "AHMED", "KHAN", "ALI", "SHAH", "CHAIRMAN", "COMMISSIONER", "PUNJAB", "SINDH"}
 
 
+# Court codes seen in case ids ("2012_PLD_SC_92") and the court printed in the formatted PDF header
+# ("... PESHAWAR-HIGH-COURT"); used to refuse a PDF that belongs to another court's series.
+_ID_COURT = {"SC": "SC", "SCP": "SC", "LAH": "LAH", "LHC": "LAH", "LAHORE": "LAH", "PESH": "PESH", "PHC": "PESH",
+             "PESHAWAR": "PESH", "KAR": "KAR", "SHC": "KAR", "SINDH": "KAR", "KARACHI": "KAR", "QUETTA": "QTA",
+             "BHC": "QTA", "BAL": "QTA", "QTA": "QTA", "ISL": "ISL", "IHC": "ISL", "ISLAMABAD": "ISL", "FSC": "FSC"}
+_HEADER_COURT = [(re.compile(r"SUPREME[-\s]COURT"), "SC"), (re.compile(r"LAHORE[-\s]HIGH[-\s]COURT"), "LAH"),
+                 (re.compile(r"PESHAWAR[-\s]HIGH[-\s]COURT"), "PESH"), (re.compile(r"(?:SINDH|KARACHI)[-\s]HIGH[-\s]COURT"), "KAR"),
+                 (re.compile(r"(?:BALOCHISTAN|QUETTA)[-\s]HIGH[-\s]COURT"), "QTA"),
+                 (re.compile(r"ISLAMABAD[-\s]HIGH[-\s]COURT"), "ISL"), (re.compile(r"FEDERAL[-\s]SHARIAT[-\s]COURT"), "FSC")]
+
+
+def _court_conflict(head: str, case_id: str) -> bool:
+    """True when the case id names one court and the PDF header (first lines) names another."""
+    tokens = re.split(r"[_\s]+", str(case_id or "").upper())
+    wanted = next((_ID_COURT[t] for t in tokens if t in _ID_COURT), None)
+    if not wanted:
+        return False
+    top = head[:600]
+    printed = {code for pat, code in _HEADER_COURT if pat.search(top)}
+    return bool(printed) and wanted not in printed
+
+
 def _pdf_matches_case(pdf: bytes, case_id: str) -> bool:
-    """True when the PDF's first page names a distinctive party of the requested case.
-    Unknown title or unreadable PDF -> True (do not block on missing information)."""
+    """True when the PDF's first page names a distinctive party of the requested case and does
+    not name a different court than the one in the case id. Unknown title or unreadable PDF ->
+    True (do not block on missing information); a clear court mismatch -> False."""
     try:
+        import pymupdf
+        doc = pymupdf.open(stream=pdf, filetype="pdf")
+        first = doc[0].get_text().upper() if doc.page_count else ""
+        if first.strip() and _court_conflict(first, case_id):
+            return False
         rec = get_case_by_identifier(case_id)
         title = str((rec or {}).get("case_title") or "")
         words = {w for w in re.findall(r"[A-Z][A-Z]{3,}", title.upper()) if w not in _TITLE_STOP}

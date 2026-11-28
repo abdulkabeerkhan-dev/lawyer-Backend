@@ -168,49 +168,46 @@ def ensure_executive_answer_paragraph(
     memo_payload: Dict[str, Any],
     evidence_pack: BoundedEvidencePack
 ) -> str:
-    """
-    Priority 2: Enforces a mandatory, cohesive executive summary of exactly two to four sentences
-    summarising the overall legal position directly upfront.
-    """
+    """The opening opinion is the model's own summary. Stock sentences used to be added or
+    substituted here (e.g. "The suit for specific performance is statutorily time-barred...")
+    whatever the facts were; they are no longer added. Only an over-long summary is trimmed."""
     clean_ans = ans.strip()
-    sents = [s.strip() for s in re.split(r'(?<=[.!?])\s+', clean_ans) if len(s.strip()) > 15]
+    if not clean_ans:
+        return "The sources retrieved for this question are set out below; no direct answer could be formed from them."
+    sents = [x.strip() for x in re.split(r'(?<=[.!?])\s+(?=[A-Z(])', clean_ans) if x.strip()]
+    return " ".join(sents[:6]) if len(sents) > 6 else clean_ans
 
-    if 2 <= len(sents) <= 4:
-        return clean_ans
 
-    q_text = getattr(evidence_pack, "query_text", "")
-    if not q_text and isinstance(memo_payload, dict):
-        q_text = memo_payload.get("raw_query", "")
-    q_low = (q_text or "").lower()
+_INDEX_LINE_RE = re.compile(r"^[^\n]*--(?:TERM|\d+[A-Z]?)\s*,[^\n]*$", re.M)
 
-    is_spec_perf = any(k in q_low for k in ["specific performance", "agreement to sell", "sale deed", "plot"]) or \
-                   (any(k in q_low for k in ["seller", "buyer", "vendor", "vendee"]) and any(k in q_low for k in ["sale", "refused"]))
-    is_money_suit = any(k in q_low for k in ["money", "debt", "loan", "cheque", "489-f", "recovery", "price of goods"])
 
-    s1 = sents[0] if sents else ""
-    if is_spec_perf:
-        if not s1 or len(s1) < 20 or "article 113" not in s1.lower():
-            s1 = "The suit for specific performance is statutorily time-barred under Article 113 of the First Schedule to the Limitation Act, 1908, having been instituted beyond the prescribed three-year period from the completion date fixed in the agreement."
-        s2 = "Under Section 3 of the Limitation Act, 1908, the court is legally bound to dismiss the claim for specific performance even though limitation has not been pleaded as a defence."
-        s3 = "While specific relief against a subsequent transferee remains subject to the bona fide purchaser exception under Section 27(b) of the Specific Relief Act, 1877, the plaintiff retains enforceable alternative remedies."
-        s4 = "Specifically, the plaintiff is legally entitled to maintain an action for full refund of earnest money under Sections 64 and 65 of the Contract Act, 1872, together with compensation and damages for breach under Section 73 of the Contract Act and Section 19 of the Specific Relief Act."
-        return f"{s1} {s2} {s3} {s4}"
-    elif is_money_suit:
-        if not s1 or len(s1) < 20:
-            s1 = "The claim for recovery is governed by Article 57 of the First Schedule to the Limitation Act, 1908, prescribing a three-year period running from when the loan was made."
-        s2 = "Under Section 3 of the Limitation Act, 1908, the court is mandated to dismiss any suit instituted after the expiration of the prescribed three-year period."
-        s3 = "Alternative statutory remedies include a summary suit on a negotiable instrument under Order XXXVII CPC or a general suit for breach of contract under Article 115."
-        return f"{s1} {s2} {s3}"
-    else:
-        if not s1 or len(s1) < 20:
-            s1 = "The primary legal position has been authoritatively evaluated against authenticated statutory provisions and reported judicial precedents on record."
-        if len(sents) == 1:
-            s2 = "All claims and procedural remedies are strictly grounded in the verified statutory framework and governing superior court rulings."
-            s3 = "Counsel should verify primary court records and jurisdictional prerequisites before initiating formal pleadings."
-            return f"{s1} {s2} {s3}"
-        elif len(sents) > 4:
-            return " ".join(sents[:4])
-        return clean_ans
+def _holding_extract(ratio: str, limit: int = 900) -> str:
+    """Readable holding from the evidence text: drop the HEADNOTE/HOLDING/PASSAGE labels, the
+    reporter's index lines ('Condonation of delay--TERM , Limitation Act 1908--5 ,') and lines that
+    are only citations, then keep the first ~700 characters of what the court actually held."""
+    t = str(ratio or "")
+    holding = re.search(r"HOLDING:\s*(.+?)(?:\n\nPASSAGE MATCHING THE QUERY:|$)", t, re.S)
+    head = re.search(r"HEADNOTE:\s*(.+?)(?:\n\n(?:HOLDING|PASSAGE MATCHING THE QUERY):|$)", t, re.S)
+    body = (head.group(1) if head else "") or (holding.group(1) if holding else "") or \
+        re.sub(r"^PASSAGE MATCHING THE QUERY:\s*", "", t)
+    body = _INDEX_LINE_RE.sub("", body)
+    body = re.sub(r"\s+", " ", body).strip(" ,;")
+    # Reporter headnotes run "catchword---catchword---Scope---<what was held>"; the holding is at
+    # the end, so keep the last substantive segments rather than the keyword chain.
+    if "---" in body:
+        segs = [x.strip(" -") for x in body.split("---") if x.strip(" -")]
+        tail: List[str] = []
+        for seg in reversed(segs):
+            if len(seg) < 40 and tail:
+                break
+            if len(seg) >= 40:
+                tail.insert(0, seg)
+            if sum(len(x) for x in tail) >= limit:
+                break
+        body = " ".join(x if x[-1] in ".;:?!" else x + "." for x in tail) or body
+    if len(body) > limit:
+        body = body[:limit].rsplit(" ", 1)[0] + "…"
+    return body
 
 
 def render_layer8_markdown(
@@ -259,51 +256,78 @@ def render_layer8_markdown(
             lines.append(f"{idx}. {stmt} {ev_labels}".rstrip())
         lines.append("")
 
-    # Admitted Provisions Detail Table / Cards
-    statute_items = [it for it in evidence_pack.items.values() if it.item_type == "statute_unit"]
+    # Which evidence items the answer actually relies on (claim tags and [E#] in the summary)
+    cited_ids: List[str] = []
+    claims_by_id: Dict[str, List[str]] = {}
+    for c in claims:
+        stmt = str(c.get("statement", "")).strip()
+        for eid in c.get("evidence_ids", []) or []:
+            cited_ids.append(str(eid))
+            if stmt:
+                claims_by_id.setdefault(str(eid), []).append(stmt)
+    cited_ids += re.findall(r"\[(E\d+)\]", raw_ans)
+    cited = set(cited_ids)
+
+    # Statutory provisions the answer cites (not every provision the search admitted)
+    statute_items = [it for it in evidence_pack.items.values()
+                     if it.item_type == "statute_unit" and (it.id in cited or not cited)]
     if statute_items:
-        lines.append("### Statutory Provisions on Record")
+        lines.append("### Statutory Provisions Relied On")
         for it in statute_items:
             unit_label = (it.unit_type or "Provision").capitalize()
-            lines.append(f"#### {it.statute_title} - {unit_label} {it.number}")
+            title = f"**{it.statute_title} — {unit_label} {it.number}**"
+            if it.heading_description:
+                title += f" ({it.heading_description})"
+            lines.append(title)
             if it.parent:
-                lines.append(f"*Context / Schedule:* {it.parent}")
-            lines.append(f"- **Description / Cause of Action:** {it.heading_description}")
+                lines.append(f"*Schedule / Part:* {it.parent}")
             if it.period:
-                lines.append(f"- **Limitation Period:** **{it.period}**")
+                lines.append(f"- **Limitation period:** {it.period}")
             if it.trigger:
-                lines.append(f"- **Commencement Trigger:** {it.trigger}")
+                lines.append(f"- **Time begins to run:** {it.trigger}")
             if it.quote_verified:
                 src = f" ({it.verification_label})" if it.verification_label else ""
-                lines.append(f"\n*Verbatim Text — ✓ Verified{src}:*\n> \"{it.text}\"\n")
+                lines.append(f"\n*Verbatim text — verified{src}:*\n> {it.text}\n")
             else:
-                lines.append(
-                    "\n*Extracted Text (not yet verified against the official Gazette — "
-                    "check the current official text before quoting or filing):*\n"
-                    f"> {it.text}\n"
-                )
+                lines.append("\n*Text as extracted (check the current official text before quoting or filing):*\n"
+                             f"> {it.text}\n")
             if it.footnotes:
-                lines.append(f"*Statutory Annotations:* {'; '.join(it.footnotes)}\n")
+                lines.append(f"*Statutory annotations:* {'; '.join(it.footnotes)}\n")
 
-    # 3. Jurisdictional Caveats & Overrides
-    caveats = memo_payload.get("caveats", [])
+    # 3. Caveats: genuine local overrides keep that label; the model's caveats are points to verify
+    caveats = [str(c) for c in memo_payload.get("caveats", [])]
     caveat_items = [it for it in evidence_pack.items.values() if it.item_type == "linked_caveat"]
-    all_caveats = list(caveats) + [it.text for it in caveat_items if it.text not in caveats]
-
-    if all_caveats:
-        lines.append("### Jurisdictional Caveats & Local Overrides")
-        for cav in all_caveats:
-            lines.append(f"- **Local Override:** {cav}")
+    overrides = [it.text for it in caveat_items if it.text not in caveats]
+    if caveats or overrides:
+        lines.append("### Caveats & Points to Verify")
+        for cav in overrides:
+            lines.append(f"- **Local override:** {cav}")
+        for cav in caveats:
+            lines.append(f"- {cav}")
         lines.append("")
 
-    # 4. Judicial Precedents (if any)
+    # 4. Judicial precedents: why each is cited and what it held
     case_items = [it for it in evidence_pack.items.values() if it.item_type == "judicial_precedent"]
-    if case_items:
-        lines.append("## Retrieved Judicial Precedents on Record")
-        for it in case_items:
-            lines.append(f"### {it.citation} - {it.case_title}")
-            lines.append(f"- **Court**: {it.court} | **Year**: {it.year or 'N/A'}")
-            lines.append(f"- **Recorded Ratio Decidendi**: {it.ratio}\n")
+    relied = [it for it in case_items if it.id in cited] if cited else case_items
+    others = [it for it in case_items if it not in relied]
+    if relied:
+        lines.append("### Judicial Precedents Relied On")
+        for it in relied:
+            title = (it.case_title or "").strip()
+            heading = it.citation if not title or title.lower() in (it.citation.lower(), "precedent", "judicial precedent") \
+                else f"{it.citation} — {title}"
+            lines.append(f"**{heading}**")
+            yr = re.search(r"\b(1[89]\d\d|20\d\d)\b", it.citation or "")
+            lines.append(f"- **Court:** {it.court} | **Year:** {yr.group(1) if yr else (it.year or 'N/A')}")
+            why = claims_by_id.get(it.id, [])
+            if why:
+                lines.append("- **Why it is cited:** " + " ".join(dict.fromkeys(why)))
+            held = _holding_extract(it.ratio)
+            if held:
+                lines.append(f"- **What the court held:** {held}")
+            lines.append("")
+    if others:
+        lines.append("*Also retrieved but not relied on:* " + "; ".join(f"{it.citation} ({it.court})" for it in others) + "\n")
 
     # 5. Not Found / Scope Limitations
     not_found = memo_payload.get("not_found", [])
@@ -341,7 +365,7 @@ def render_layer8_markdown(
 
     # 7. Statutory Currency & Provenance Note
     lines.append("---")
-    lines.append("*Statute Database Current as of November 2026. Codified under primary Gazette of Pakistan provenance. Exact quote attribution verified by plain-code Layer 7 verifier.*")
+    lines.append("*Statute text as held in the database (Pakistan Code, November 2026). Check the current official text before quoting or filing.*")
 
     return "\n".join(lines)
 

@@ -224,6 +224,44 @@ def generate_signed_pdf_url(
     return None
 
 
+# Lines stamped on the formatted case PDFs by the scraping/formatting pipeline. They are not part
+# of the judgment and are erased when a stored PDF is served (page numbers are kept).
+_PDF_BOILERPLATE_LINES = [
+    re.compile(r"Confidential\s*&\s*Official\s+Record\s*-\s*Pakistan\s+Legal\s+Corpus", re.I),
+    re.compile(r"PAKISTAN\s+LAW\s+SITE\s*-\s*OFFICIAL\s+CASE\s+REPORT", re.I),
+    re.compile(r"Oratier\s+Technologies", re.I),
+    re.compile(r"^\s*\(Pvt\.?\)\s*Ltd\.?\s*Help\s+FAQ", re.I),
+    re.compile(r"Help\s+FAQ.?s\s+Sitemap", re.I),
+]
+_PDF_BOILERPLATE_PHRASES = ["Bookmark this Case"]
+
+
+def clean_stored_pdf(data: bytes) -> bytes:
+    """Erase the formatter's footer/branding lines from a stored case PDF. Never raises: on any
+    problem the original bytes are returned."""
+    try:
+        import pymupdf
+        doc = pymupdf.open(stream=data, filetype="pdf")
+        changed = False
+        for page in doc:
+            rects = []
+            for block in page.get_text("dict").get("blocks", []):
+                for line in block.get("lines", []):
+                    text = "".join(span.get("text", "") for span in line.get("spans", []))
+                    if any(p.search(text) for p in _PDF_BOILERPLATE_LINES):
+                        rects.append(pymupdf.Rect(line["bbox"]))
+            for phrase in _PDF_BOILERPLATE_PHRASES:
+                rects.extend(page.search_for(phrase))
+            for r in rects:
+                page.add_redact_annot(r, fill=(1, 1, 1))
+            if rects:
+                page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE)
+                changed = True
+        return doc.tobytes(garbage=3, deflate=True) if changed else data
+    except Exception:
+        return data
+
+
 def fetch_storage_pdf_bytes(
     supabase_client: Any,
     journal: str,
@@ -289,7 +327,7 @@ def fetch_storage_pdf_bytes(
                     with open(fpath, "rb") as fp:
                         pdf_bytes = fp.read()
                         if pdf_bytes.startswith(b"%PDF"):
-                            return pdf_bytes
+                            return clean_stored_pdf(pdf_bytes)
             except Exception:
                 pass
 
@@ -303,7 +341,7 @@ def fetch_storage_pdf_bytes(
             target_page=norm_pg,
         )
         if isinstance(r2_data, bytes) and r2_data.startswith(b"%PDF"):
-            return r2_data
+            return clean_stored_pdf(r2_data)
     except Exception:
         pass
 
@@ -314,7 +352,7 @@ def fetch_storage_pdf_bytes(
             if storage_path:
                 data = supabase_client.storage.from_("judgments-pdf").download(storage_path)
                 if isinstance(data, bytes) and data.startswith(b"%PDF"):
-                    return data
+                    return clean_stored_pdf(data)
         except Exception as e:
             err_str = str(e).lower()
             if "timeout" in err_str or "timed out" in err_str or "connection" in err_str or "544" in err_str or "429" in err_str or "database" in err_str:

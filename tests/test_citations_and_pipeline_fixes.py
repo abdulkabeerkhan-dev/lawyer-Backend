@@ -79,7 +79,7 @@ def test_domain_resolution_prioritizes_primary_domain():
 
 
 def test_consistent_precedents_heading_in_layer8_markdown():
-    """Verify Layer 8 markdown renders '## Retrieved Judicial Precedents on Record'."""
+    """Layer 8 markdown lists the precedents the answer relies on, with why each is cited."""
     pack = BoundedEvidencePack()
     pack.add_case_precedent(
         citation="2017 SCMR 1218",
@@ -105,8 +105,9 @@ def test_consistent_precedents_heading_in_layer8_markdown():
     }
 
     markdown = render_layer8_markdown(payload, pack, report)
-    assert "## Retrieved Judicial Precedents on Record" in markdown
+    assert "### Judicial Precedents Relied On" in markdown
     assert "2017 SCMR 1218" in markdown
+    assert "**Why it is cited:** Section 489-F imposes criminal liability." in markdown
     assert "Syed Mushahid Shah" in markdown
 
 
