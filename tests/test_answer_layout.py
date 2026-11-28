@@ -160,3 +160,8 @@ def test_internal_pack_wording_is_scrubbed():
 
     assert _scrub("No deadline stated in the pack; move now") == "No deadline stated in the sources found; move now"
     assert _scrub("The evidence pack gives no period") == "the sources found gives no period" or "sources found" in _scrub("The evidence pack gives no period")
+
+
+def test_rendered_markdown_has_no_pack_wording():
+    from legal_ai.synthesis.structured_memo_engine import _scrub
+    assert "pack" not in _scrub("although the pack also shows the parallel clause").lower()

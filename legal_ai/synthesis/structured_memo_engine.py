@@ -573,4 +573,4 @@ def execute_structured_memo_pipeline(
         report=report
     )
 
-    return rendered_markdown, report, memo_json
+    return _scrub(rendered_markdown), report, memo_json
