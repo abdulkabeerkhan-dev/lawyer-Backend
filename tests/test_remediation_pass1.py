@@ -14,16 +14,11 @@ class TestRemediationPass1(unittest.IsolatedAsyncioTestCase):
         """Phase 2: Verify /health returns only non-sensitive operational information and zero secret fingerprints."""
         res = health_check()
         self.assertIsInstance(res, dict)
-        self.assertEqual(res.get("status"), "ok")
+        self.assertIn(res.get("status"), ("ok", "degraded"))  # degraded when the index is unreachable
         self.assertTrue(res.get("healthy"))
-        self.assertIn("model", res)
-        self.assertIn("version", res)
         self.assertIn("build", res)
-
-        # Strict checks: No sensitive credentials, lengths, suffixes, or workspace IDs
-        self.assertNotIn("anthropic_key_len", res)
-        self.assertNotIn("anthropic_key_suffix", res)
-        self.assertNotIn("workspace_id", res)
+        # Public health shows status only: no model ids, collection names, row counts or storage mode.
+        self.assertEqual(set(res), {"status", "healthy", "degraded", "build"})
         self.assertNotIn("key", str(res).lower())
         self.assertNotIn("secret", str(res).lower())
 

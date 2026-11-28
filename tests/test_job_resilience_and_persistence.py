@@ -234,11 +234,11 @@ def test_missing_query_jobs_table_probe_expires(monkeypatch):
     assert in_flight_jobs.check_query_jobs_table_exists(client)
 
 
-def test_health_discloses_worker_local_job_storage(monkeypatch):
+def test_health_keeps_job_storage_mode_private(monkeypatch):
     import main
 
     monkeypatch.setattr(main, "check_query_jobs_table_exists", lambda: False)
-    assert main.health_check()["job_state_storage"] == "worker_local_fallback"
+    assert "job_state_storage" not in main.health_check()
 
 
 def test_job_state_persistence_does_not_store_raw_query_text():

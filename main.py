@@ -287,6 +287,13 @@ _env_val = os.environ.get("ENVIRONMENT", "").strip().lower()
 IS_PRODUCTION = _env_val not in ("development", "dev", "test")
 
 
+def _is_production() -> bool:
+    """Production if the ENVIRONMENT variable says so or IS_PRODUCTION is set (tests flip the
+    latter). On the server both are true; this is never less strict than either alone."""
+    env_mode = os.environ.get("ENVIRONMENT", "").strip().lower()
+    return bool(IS_PRODUCTION) or env_mode not in ("development", "dev", "test")
+
+
 
 def validate_production_auth_config():
 
@@ -298,9 +305,7 @@ def validate_production_auth_config():
 
     """
 
-    env_val = os.environ.get("ENVIRONMENT", "").strip().lower()
-
-    is_prod = env_val not in ("development", "dev", "test")
+    is_prod = _is_production()
 
     if is_prod:
 
@@ -812,11 +817,10 @@ def _origin_is_allowed(origin: str) -> bool:
 
         return False
 
-    env_mode = os.environ.get("ENVIRONMENT", "").strip().lower()
-
-    is_prod = env_mode not in ("development", "dev", "test")
+    is_prod = _is_production()
 
     allowed = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+    allowed += [o for o in ALLOWED_ORIGINS if o not in allowed]
 
     if allowed and origin in allowed:
 
@@ -849,9 +853,7 @@ async def dynamic_cors_middleware(request, call_next):
 
     origin = request.headers.get("origin")
 
-    env_mode = os.environ.get("ENVIRONMENT", "").strip().lower()
-
-    is_prod = env_mode not in ("development", "dev", "test")
+    is_prod = _is_production()
 
     if origin and is_prod and not _origin_is_allowed(origin):
 
@@ -2299,9 +2301,15 @@ async def safe_create_anthropic_message(**kwargs):
 
     # Handle temperature parameter compatibility across Anthropic SDK versions
     # Newer Anthropic models / thinking modes reject temperature or extra_body temperature
+    # The SDK rejects `temperature` as a keyword; models that accept it get it in extra_body
+    # (deterministic planning), 5-family models reject it and get none.
+    from legal_ai.config import apply_model_compat, is_new_generation_model
     if "temperature" in call_kwargs:
-        call_kwargs.pop("temperature", None)
-    from legal_ai.config import apply_model_compat
+        temp = call_kwargs.pop("temperature", None)
+        if temp is not None and not is_new_generation_model(call_kwargs.get("model")):
+            extra = dict(call_kwargs.get("extra_body") or {})
+            extra.setdefault("temperature", temp)
+            call_kwargs["extra_body"] = extra
     apply_model_compat(call_kwargs)
 
 
@@ -6710,9 +6718,7 @@ def sanitize_precedent_card(card: Dict[str, Any]) -> Dict[str, Any]:
 
 async def verify_clerk_session(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_agent)) -> str:
 
-    env_mode = os.environ.get("ENVIRONMENT", "").strip().lower()
-
-    is_prod = env_mode not in ("development", "dev", "test")
+    is_prod = _is_production()
 
     bypass_on = (not is_prod) and os.environ.get("ENABLE_DEV_AUTH_BYPASS", "").strip().lower() in ("true", "1", "yes")
 
@@ -6736,7 +6742,7 @@ async def verify_clerk_session(credentials: Optional[HTTPAuthorizationCredential
 
         if token == "mock_clerk_user_id_dev_run":
 
-            if bypass_on or env_mode in ("test", "development", "dev"):
+            if bypass_on or not is_prod:
 
                 user_id = "mock_clerk_user_id_dev_run"
 
@@ -14642,7 +14648,8 @@ async def _authorize_pdf_access(
         if is_valid:
             parts = token.split(".", 2)
             caller_identifier = parts[1] if len(parts) == 3 else "hmac_pdf_client"
-        else:
+        elif not (credentials and credentials.credentials):
+            # An expired link still works for a signed-in user (checked below); otherwise 401.
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Access Denied: Invalid or expired PDF access token."
@@ -14652,27 +14659,11 @@ async def _authorize_pdf_access(
     if not caller_identifier and credentials and credentials.credentials:
         caller_identifier = await verify_clerk_session(credentials)
 
-    # Option 3: Browser navigation / Allowed Origin Referer
+    # No signed link and no session. Looking like a browser (user-agent, Accept, Referer) is not
+    # proof of anything: those headers are trivially forged, and they let anyone download the
+    # whole PDF library. Only local development may skip authentication.
     if not caller_identifier:
-        referer = request.headers.get("referer", "").lower()
-        origin = request.headers.get("origin", "").lower()
-        ua = request.headers.get("user-agent", "").lower()
-        sec_mode = request.headers.get("sec-fetch-mode", "").lower()
-        sec_dest = request.headers.get("sec-fetch-dest", "").lower()
-        accept = request.headers.get("accept", "").lower()
-
-        is_browser = (
-            sec_mode == "navigate" or 
-            sec_dest in ("document", "iframe", "embed") or 
-            "text/html" in accept or 
-            "application/pdf" in accept or
-            any(ao.lower() in referer or ao.lower() in origin for ao in ALLOWED_ORIGINS if ao != "*") or
-            ("mozilla" in ua and "testclient" not in ua)
-        ) and "testclient" not in ua
-
-        if is_browser:
-            caller_identifier = "browser_user"
-        elif os.environ.get("ENVIRONMENT") != "production" or os.environ.get("ENABLE_DEV_AUTH_BYPASS", "").lower() == "true":
+        if not _is_production() and os.environ.get("ENABLE_DEV_AUTH_BYPASS", "true").lower() != "false":
             caller_identifier = "dev_bypass_user"
         else:
             raise HTTPException(
