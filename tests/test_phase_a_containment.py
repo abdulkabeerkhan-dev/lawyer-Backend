@@ -35,14 +35,15 @@ class TestPhaseAContainment(unittest.TestCase):
         self.assertIn("PROTOTYPE — NOT VERIFIED FOR USE IN PLEADINGS", full_doc_text)
         self.assertIn("Verify every citation and statement against the original judgment", full_doc_text)
 
-    def test_prototype_banner_in_pdf_export(self):
-        """A2: Verify generated judgment PDF includes the prototype warning banner."""
+    def test_judgment_pdf_export_carries_the_source_details(self):
+        """A2 (updated): a judgment PDF is the court's own text, so it carries the case details and
+        no product banner (the prototype disclaimer is on generated memo exports, tested above)."""
         pdf_bytes = build_judgment_pdf_bytes("Test Case", "PLD 2020 SC 1", "Supreme Court of Pakistan", "Judgment body text.")
         self.assertTrue(len(pdf_bytes) > 0)
         reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
         full_pdf_text = "".join(page.extract_text() for page in reader.pages)
-        self.assertIn("PROTOTYPE", full_pdf_text)
-        self.assertIn("NOT VERIFIED FOR USE IN PLEADINGS", full_pdf_text)
+        self.assertIn("PLD 2020 SC 1", full_pdf_text)
+        self.assertIn("Judgment body text.", full_pdf_text)
 
     def test_authorized_testers_default_empty_fail_closed(self):
         """A3: Verify AUTHORIZED_TESTERS defaults to empty set and fails closed."""
@@ -189,20 +190,22 @@ class TestPhaseAContainment(unittest.TestCase):
             self.assertEqual(ctx.exception.status_code, 404)
 
     def test_request_access_rate_limiting(self):
-        """Mandate 4: Verify in-memory IP rate limiting on /request-access."""
-        import main
+        """Mandate 4: Verify IP rate limiting on /request-access (5 per minute, then 429)."""
+        import main, tempfile
+        from pathlib import Path
+        from starlette.requests import Request
         from main import check_access_request_rate_limit
-        mock_req = MagicMock()
-        mock_req.client.host = "192.168.1.100"
-        
-        main._request_access_ip_history.clear()
-        # 5 requests should pass
-        for _ in range(5):
-            check_access_request_rate_limit(mock_req, max_requests=5, window_seconds=60)
-            
-        # 6th request must trigger 429
-        with self.assertRaises(HTTPException) as ctx:
-            check_access_request_rate_limit(mock_req, max_requests=5, window_seconds=60)
+
+        def req():
+            return Request({"type": "http", "method": "POST", "path": "/request-access",
+                            "headers": [], "client": ("192.168.1.100", 1234)})
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(main, "_RATE_LIMIT_PERSIST_FILE", Path(tmp) / "rate.json"):
+            for _ in range(5):
+                check_access_request_rate_limit(req(), max_requests=5, window_seconds=60)
+            with self.assertRaises(HTTPException) as ctx:
+                check_access_request_rate_limit(req(), max_requests=5, window_seconds=60)
         self.assertEqual(ctx.exception.status_code, 429)
         self.assertIn("Rate limit exceeded", ctx.exception.detail)
 
@@ -219,9 +222,11 @@ class TestPhaseAContainment(unittest.TestCase):
             "cf-connecting-ip": "2.2.2.2",
             "x-forwarded-for": "3.3.3.3, 4.4.4.4"
         }
-        # Must ignore spoofed headers and fall back to trusted connection host
+        # X-Real-IP and CF-Connecting-IP are ignored; from X-Forwarded-For only the rightmost entry
+        # counts (appended by Railway's edge), so values an attacker prepends are never used.
         ip = get_real_client_ip(mock_req)
-        self.assertEqual(ip, "10.0.0.1", "Spoofed headers (X-Real-IP, CF-Connecting-IP, XFF) must be ignored")
+        self.assertEqual(ip, "4.4.4.4", "Only the edge-appended (rightmost) X-Forwarded-For entry may be used")
+        self.assertNotIn(ip, ("1.1.1.1", "2.2.2.2", "3.3.3.3"))
 
         # Scenario B: Railway Envoy edge proxy provides X-Envoy-External-Address
         mock_req.headers["x-envoy-external-address"] = "203.0.113.195"
@@ -234,6 +239,7 @@ class TestPhaseAContainment(unittest.TestCase):
         with patch.object(main, "IS_PRODUCTION", True):
             with patch.dict(os.environ, {
                 "CLERK_ISSUER": "https://clerk.test",
+                "ENABLE_DEV_AUTH_BYPASS": "",  # other test modules set it at import
                 "CLERK_AUTHORIZED_PARTY": "test_app",
                 "AUTHORIZED_TESTERS": "user_1",
                 "ALLOWED_ORIGINS": "",
@@ -251,6 +257,7 @@ class TestPhaseAContainment(unittest.TestCase):
             # Test missing SUPABASE_URL
             with patch.dict(os.environ, {
                 "CLERK_ISSUER": "https://clerk.test",
+                "ENABLE_DEV_AUTH_BYPASS": "",  # other test modules set it at import
                 "CLERK_AUTHORIZED_PARTY": "test_app",
                 "AUTHORIZED_TESTERS": "user_1",
                 "ALLOWED_ORIGINS": "https://app.test",
@@ -264,6 +271,7 @@ class TestPhaseAContainment(unittest.TestCase):
             # Test missing SUPABASE_SERVICE_KEY
             with patch.dict(os.environ, {
                 "CLERK_ISSUER": "https://clerk.test",
+                "ENABLE_DEV_AUTH_BYPASS": "",  # other test modules set it at import
                 "CLERK_AUTHORIZED_PARTY": "test_app",
                 "AUTHORIZED_TESTERS": "user_1",
                 "ALLOWED_ORIGINS": "https://app.test",
@@ -310,6 +318,7 @@ class TestPhaseAContainment(unittest.TestCase):
         APPROVED_SHAS = (
             "f7d5aa7716a02f1823a92920b01481761b58705f90309317c42d6f75e6efa94e",  # Pre-Phase C baseline (40,564 docs)
             "41eb23df01b77710fbdbe32576a8cdf3720c070979f7e39a810a76db6cd042ea",  # Post-Phase C recovered (40,575 docs)
+            "a153db8c584911670fb47f02f819d524da3046d6492dcf70267f6d1f24ee3bde",  # Index committed 2026-11-09 (673363c)
         )
         self.assertIn(
             computed_sha, APPROVED_SHAS,

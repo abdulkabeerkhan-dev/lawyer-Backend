@@ -90,7 +90,7 @@ class TestAllRoutesAccessControl(unittest.TestCase):
             if isinstance(r, APIRoute):
                 methods = r.methods - {"HEAD"}
                 for m in methods:
-                    is_public = r.path in ("/health", "/coverage", "/request-access", "/auth/login", "/disclaimer", "/privacy", "/terms")
+                    is_public = r.path in ("/health", "/coverage", "/request-access", "/auth/login", "/disclaimer", "/privacy", "/terms", "/", "/auth/password-sign-in", "/request-status/{email:path}")
                     routes.append((m, r.path, self._resolve_test_path(r.path), is_public))
         return routes
 
@@ -98,6 +98,10 @@ class TestAllRoutesAccessControl(unittest.TestCase):
         """Directive 3: Call every route without token -> assert 401/403 for protected, 200/422/429 for public."""
         routes = self._get_all_app_routes()
         self.assertGreaterEqual(len(routes), 25, "App must have at least 25 registered API routes")
+        # Check access control as production enforces it (no development bypass).
+        prod = patch.object(main, "IS_PRODUCTION", True)
+        prod.start()
+        self.addCleanup(prod.stop)
 
         for method, raw_path, test_path, is_public in routes:
             with self.subTest(route=f"{method} {raw_path}"):

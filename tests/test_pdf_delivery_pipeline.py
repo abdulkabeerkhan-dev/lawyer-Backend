@@ -52,8 +52,16 @@ def test_hmac_token_verification():
     assert verify_hmac_pdf_token("invalid.token", case_id) is False
 
 
+def _case_store_reachable(case_id: str) -> bool:
+    import main
+    rec = main.find_judgment_by_id_or_canonical(case_id)
+    return bool(rec and (rec.get("full_text") or rec.get("headnote")))
+
+
 def test_pdf_endpoint_with_hmac_token():
     case_id = "1984_SCMR_201"
+    if not _case_store_reachable(case_id):
+        pytest.skip("needs the case store (Supabase / R2), unreachable in this environment")
     tok = create_hmac_pdf_token(case_id)
     res = client.get(f"/judgment-pdf/{urllib.parse.quote(case_id)}?token={tok}")
     assert res.status_code == 200
@@ -61,13 +69,15 @@ def test_pdf_endpoint_with_hmac_token():
     assert res.content.startswith(b"%PDF")
 
 
-def test_api_judgment_pdf_endpoint_browser_mode():
+def test_browser_looking_request_without_token_is_refused_in_production(monkeypatch):
+    """Browser-like headers (navigate, Accept: application/pdf, a Mozilla user-agent) are trivially
+    forged; in production they must not unlock a PDF without a signed token or a session."""
+    import main
+    monkeypatch.setattr(main, "IS_PRODUCTION", True)
     case_id = "1984_SCMR_201"
-    headers = {"sec-fetch-mode": "navigate", "accept": "application/pdf"}
-    res = client.get(f"/api/judgments/{urllib.parse.quote(case_id)}/pdf", headers=headers)
-    assert res.status_code == 200
-    assert res.headers.get("content-type") == "application/pdf"
-    assert res.content.startswith(b"%PDF")
+    headers = {"sec-fetch-mode": "navigate", "accept": "application/pdf", "user-agent": "Mozilla/5.0"}
+    for path in (f"/api/judgments/{urllib.parse.quote(case_id)}/pdf", f"/judgment-pdf/{urllib.parse.quote(case_id)}"):
+        assert client.get(path, headers=headers).status_code == 401, path
 
 
 def test_pdf_builder_does_not_return_invalid_success_shaped_pdf(monkeypatch):
