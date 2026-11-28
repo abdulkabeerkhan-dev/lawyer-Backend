@@ -41,3 +41,10 @@ def test_oral_sale_topic_pulls_limitation_evidence_and_registration():
     ids = provisions_for_topics("Is a verbal agreement to sell land enforceable in Pakistan?")
     for cid in ("LIMITATION_1908_ART_113", "REGISTRATION_1908_SEC_17", "QSO_1984_ART_17", "TPA_1882_SEC_53A"):
         assert cid in ids
+
+
+def test_topic_anchors_survive_a_long_planner_list():
+    from legal_ai.query_engine.named_provisions import anchored_ids
+    planned = [f"CPC_1908_SEC_{i}" for i in range(1, 19)]
+    ids = anchored_ids("Is a verbal agreement to sell land enforceable?", planned, lambda c: True)
+    assert ids.index("LIMITATION_1908_ART_113") < 12

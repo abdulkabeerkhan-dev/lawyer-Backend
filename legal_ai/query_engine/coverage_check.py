@@ -186,7 +186,7 @@ async def missing_provision_ids(query: str, have_labels: List[str], have_ids: Li
             return []
         prompt = PROMPT.format(query=query.strip()[:4000], have="\n".join(f"- {h}" for h in have_labels) or "- (none)",
                                n=MAX_EXTRA)
-        kwargs = apply_model_compat({"model": CLAUDE_MODEL, "max_tokens": 700, "temperature": 0,
+        kwargs = apply_model_compat({"model": CLAUDE_MODEL, "max_tokens": 700,
                                      "messages": [{"role": "user", "content": prompt}]})
         msg = await asyncio.wait_for(client.messages.create(**kwargs), timeout=timeout_s)
         text = "".join(getattr(b, "text", "") for b in msg.content if getattr(b, "type", "") == "text")
