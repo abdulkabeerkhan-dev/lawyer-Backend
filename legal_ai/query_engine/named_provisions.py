@@ -224,9 +224,16 @@ def act_of(cid: str) -> str:
     return re.sub(r"_(?:SEC|ART|ORD|RULE|SCHED|SCH|PARA|REG|CH)_.*$", "", str(cid or "").upper())
 
 
+PLANNED_HEAD = 5
+
+
 def anchored_ids(query: str, planned: Optional[Sequence[str]], exists: Callable[[str], bool]) -> List[str]:
-    """Named provisions first, then the planner's, then topic anchors. Existing ids only."""
+    """Named provisions first, then the planner's top picks, then topic anchors, then the rest of
+    the planner's list. Topic anchors used to come last and were cut off whenever the planner
+    returned more provisions than the pack holds (e.g. 18 against a cap of 12)."""
     out = provisions_named_in(query, exists)
-    out += [p for p in useful_planned(planned) if exists(p)]
+    planned_ok = [p for p in useful_planned(planned) if exists(p)]
+    out += planned_ok[:PLANNED_HEAD]
     out += provisions_for_topics(query, exists)
+    out += planned_ok[PLANNED_HEAD:]
     return list(dict.fromkeys(out))
