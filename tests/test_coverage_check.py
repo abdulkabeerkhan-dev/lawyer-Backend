@@ -48,3 +48,14 @@ def test_topic_anchors_survive_a_long_planner_list():
     planned = [f"CPC_1908_SEC_{i}" for i in range(1, 19)]
     ids = anchored_ids("Is a verbal agreement to sell land enforceable?", planned, lambda c: True)
     assert ids.index("LIMITATION_1908_ART_113") < 12
+
+
+def test_provisions_cited_by_judgments_are_found():
+    from legal_ai.query_engine.coverage_check import provisions_cited_in
+    idx = ActIndex({"PPC_1860": "Pakistan Penal Code (PPC), 1860", "QSO_1984": "Qanun-e-Shahadat Order, 1984 (QSO)",
+                    "REGISTRATION_1908": "Registration Act, 1908", "SRA_1877": "SRA 1877"})
+    have = {"PPC_1860_SEC_467", "PPC_1860_SEC_471", "QSO_1984_ART_95", "REGISTRATION_1908_SEC_33", "SRA_1877_SEC_42"}
+    texts = ["Ss. 467 & 471, P.P.C.---Bail---presumption under Art. 95 of Qanun-e-Shahadat and Section 33(4) of the Registration Act, 1908",
+             "suit under section 42 of the Specific Relief Act"]
+    out = provisions_cited_in(texts, idx, have.__contains__, ["PPC_1860_SEC_471"], limit=8)
+    assert set(out) == {"PPC_1860_SEC_467", "QSO_1984_ART_95", "REGISTRATION_1908_SEC_33", "SRA_1877_SEC_42"}

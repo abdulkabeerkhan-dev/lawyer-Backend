@@ -1160,7 +1160,13 @@ async def add_coverage_provisions(pack: BoundedEvidencePack, query_text: str) ->
     labels = [f"{it.statute_title}, {it.unit_type or 'section'} {it.number}"
               + (f" ({it.heading_description})" if it.heading_description else "") for it in statutes]
     have = {_unit_key(it.statute_title, it.unit_type, it.number) for it in statutes}
-    ids = await missing_provision_ids(query_text, labels, [], store)
+    from legal_ai.query_engine.coverage_check import provisions_cited_in, store_act_index
+    case_texts = [str(it.ratio or "") for it in pack.items.values() if it.item_type == "judicial_precedent"]
+    cited = provisions_cited_in(case_texts + [query_text], store_act_index(store),
+                                lambda c: store.get_by_canonical_id(c) is not None, [])
+    suggested = await missing_provision_ids(query_text, labels, cited, store)
+    ids = list(dict.fromkeys(cited + suggested))
+    print(f"[CoverageCheck] cited_by_cases={cited} suggested={suggested}", flush=True)
     added: List[str] = []
     for cid in ids:
         units: List[LegalUnitRecord] = []

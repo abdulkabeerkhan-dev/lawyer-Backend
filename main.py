@@ -489,6 +489,22 @@ def root_info():
     }
 
 
+@app.on_event("shutdown")
+async def finish_running_jobs_before_exit():
+    """On a redeploy the old container gets SIGTERM while answers are still being written. Keep
+    the event loop alive until they finish (bounded), so they are saved and the new container
+    can serve them from the database instead of reporting "interrupted by a server restart".
+    Railway's drainingSeconds must exceed SHUTDOWN_GRACE_SECONDS."""
+    grace = float(os.environ.get("SHUTDOWN_GRACE_SECONDS", "170"))
+    deadline = time.time() + grace
+    while time.time() < deadline:
+        running = [j for j, v in list(jobs_store.items()) if isinstance(v, dict) and v.get("status") == "running"]
+        if not running:
+            break
+        print(f"[shutdown] waiting for {len(running)} running job(s)", file=sys.stderr, flush=True)
+        await asyncio.sleep(3)
+
+
 @app.get("/health")
 
 def health_check():
