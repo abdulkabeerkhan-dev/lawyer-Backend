@@ -18,10 +18,9 @@ sys.path.insert(0, REPO_DIR)
 from legal_ai.statutes.statute_injector import StatuteInjector
 
 def test_article_182_marked_false():
-    p = os.path.join(REPO_DIR, "data", "unified_statutes", "LIMITATION_1908.json")
-    with open(p, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    art182 = [r for r in data if r.get("canonical_id") == "LIMITATION_1908_ART_182"][0]
+    from core.unified_statute_store import get_unified_statute_store
+    art182 = get_unified_statute_store().get_by_canonical_id("LIMITATION_1908_ART_182")
+    assert art182 is not None
     assert art182.get("in_force") is False, f"Expected in_force=False, got {art182.get('in_force')}"
 
 def test_injector_refuses_to_quote_repealed_article_182():

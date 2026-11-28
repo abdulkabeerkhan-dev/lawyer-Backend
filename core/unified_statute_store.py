@@ -20,6 +20,8 @@ import re
 import logging
 from typing import Dict, List, Any, Optional
 
+from core.statute_text_clean import clean_statute_text
+
 logger = logging.getLogger(__name__)
 
 from core.statute_quote_policy import is_quote_verified
@@ -159,6 +161,46 @@ def _copy_records(data: Any) -> Any:
 
 
 
+_TABLES_CACHE: Dict[str, Dict[str, Dict[str, Any]]] = {}
+
+
+def _table_provision(cid: str) -> Optional[Dict[str, Any]]:
+    """A provision from data/statute_tables/<ACT>.json, shaped like a store record."""
+    m = re.match(r"^(.+?)_(?:SEC|ART|ORD|R|SCH)_", cid)
+    if not m:
+        return None
+    act = m.group(1)
+    if act not in _TABLES_CACHE:
+        rows: Dict[str, Dict[str, Any]] = {}
+        path = os.path.join(TABLES_DIR, f"{act}.json")
+        try:
+            if os.path.exists(path):
+                with open(path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                for r in data if isinstance(data, list) else []:
+                    if isinstance(r, dict) and r.get("canonical_id"):
+                        rows[str(r["canonical_id"]).upper()] = r
+        except Exception:
+            rows = {}
+        _TABLES_CACHE[act] = rows
+    r = _TABLES_CACHE[act].get(cid) or _TABLES_CACHE[act].get(cid.replace("_A", "A"))
+    if not r:
+        # table ids write suffixed numbers with an underscore (ART_64_A); store ids do not (ART_64A)
+        alt = re.sub(r"_(\d+)([A-Z])$", r"_\1_\2", cid)
+        r = _TABLES_CACHE[act].get(alt)
+    if not r:
+        return None
+    rec = dict(r)
+    rec["canonical_id"] = cid
+    rec["text"] = clean_statute_text(rec.get("text") or rec.get("text_raw") or "")
+    rec["in_force"] = str(rec.get("in_force", True)).lower() not in ("false", "0")
+    if str(rec.get("omitted", "")).lower() in ("true", "1"):
+        rec["omitted"] = True
+        rec["in_force"] = False
+    rec["quoting_allowed"] = is_quote_verified(rec)
+    return rec
+
+
 class UnifiedStatuteStore:
     _instance = None
 
@@ -204,6 +246,8 @@ class UnifiedStatuteStore:
                     for r in provisions:
                         if not isinstance(r, dict):
                             continue
+                        if isinstance(r.get("text"), str):
+                            r["text"] = clean_statute_text(r["text"])
                         cid = r.get("canonical_id")
                         num = str(r.get("primary_num") or "").strip()
                         act = str(r.get("act_code") or act_code).upper()
@@ -293,7 +337,7 @@ class UnifiedStatuteStore:
                     "act_code": t_prov.get("act_code"),
                     "primary_num": t_prov.get("section_num"),
                     "title": t_prov.get("title"),
-                    "text": t_prov.get("verbatim_text"),
+                    "text": clean_statute_text(t_prov.get("verbatim_text")),
                     "tier": t_prov.get("tier") or "unknown",
                     "in_force": bool(t_prov.get("in_force", 1)),
                 }
@@ -303,6 +347,12 @@ class UnifiedStatuteStore:
         except Exception:
             pass
 
+        # Last: the reviewed statute tables (page-verified). Limitation Act Articles 80 and 182,
+        # for example, exist only there.
+        rec = _table_provision(cid_clean) or (_table_provision(m_base.group(1)) if m_base else None)
+        if rec:
+            self._by_cid[cid_clean] = rec
+            return rec
         return None
 
     def get_provision(self, act_code: str, provision_num: str) -> Optional[Dict[str, Any]]:
@@ -375,7 +425,7 @@ class UnifiedStatuteStore:
                     "act_code": t_prov.get("act_code"),
                     "primary_num": t_prov.get("section_num"),
                     "title": t_prov.get("title"),
-                    "text": t_prov.get("verbatim_text"),
+                    "text": clean_statute_text(t_prov.get("verbatim_text")),
                     "tier": t_prov.get("tier") or "unknown",
                     "in_force": bool(t_prov.get("in_force", 1)),
                 }

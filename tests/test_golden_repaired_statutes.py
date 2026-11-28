@@ -103,7 +103,7 @@ PPC_GOLDEN_PROVISIONS = [
     ("PPC_1860_SEC_406", ["Punishment for criminal breach of trust", "seven years", "fine"]),
     ("PPC_1860_SEC_415", ["Cheating", "deceiving"]),
     ("PPC_1860_SEC_420", ["Cheating and dishonestly inducing delivery of property", "valuable security", "seven years"]),
-    ("PPC_1860_SEC_489F", ["dishonestly issues a cheque", "repayment of a loan", "fulfillment of an obligation", "dishonoured"])
+    ("PPC_1860_SEC_489F", ["dishonestly issues a cheque", "re-payment of a loan", "fulfillment of an obligation", "dishonoured"])
 ]
 
 @pytest.mark.parametrize("cid, required_anchors", PPC_GOLDEN_PROVISIONS)

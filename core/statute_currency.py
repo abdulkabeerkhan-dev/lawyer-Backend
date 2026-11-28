@@ -504,6 +504,33 @@ class StatuteVersionStore:
 global_statute_store = StatuteVersionStore()
 
 
+# Statuses of table text that has not been checked online. "ingested_unreviewed" is what the
+# re-seeded version files use; it fell through to "[NOT CHECKED]" before.
+BASELINE_STATUSES = {"baseline_unverified", "ingested_unreviewed", "page-verified", "page_verified"}
+
+
+# Provincial acts stored under short codes whose names do not say the province.
+_PROVINCIAL_ACTS = {"PRPA_2009": "punjab", "PREEMPTION_1991": "punjab", "SRPO_1979": "sindh"}
+
+
+def _store_jurisdiction(canonical_id: str) -> str:
+    """Jurisdiction of the provision as the statute store records it (Punjab acts are not federal)."""
+    act = str(canonical_id or "").split("_SEC_")[0].split("_ART_")[0].split("_ORD_")[0].upper()
+    if act in _PROVINCIAL_ACTS:
+        return _PROVINCIAL_ACTS[act]
+    try:
+        from core.unified_statute_store import get_unified_statute_store
+        rec = get_unified_statute_store().get_by_canonical_id(canonical_id) or {}
+    except Exception:
+        rec = {}
+    name = f"{rec.get('act_name') or ''} {act}".lower()
+    for word, prov in (("punjab", "punjab"), ("sindh", "sindh"), ("sind ", "sindh"), ("khyber", "khyber_pakhtunkhwa"),
+                       ("balochistan", "balochistan"), ("baluchistan", "balochistan")):
+        if word in name:
+            return prov
+    return str(rec.get("jurisdiction") or "federal").lower()
+
+
 def check_statute_currency(
     canonical_id: str,
     act_code: str,
@@ -522,16 +549,14 @@ def check_statute_currency(
     Returns currency label, status, and effective dates.
     """
     # If the statute itself is not in the official baseline bare-act tables:
+    labels_off = os.environ.get("STATUTE_CURRENCY_LABELS", "").strip().lower() == "off"
     statute_file = os.path.join(TABLES_DIR, f"{act_code}.json")
     if not os.path.exists(statute_file):
-        if os.environ.get("STATUTE_CURRENCY_LABELS", "").strip().lower() == "off":
-            display_tag = ""
-        else:
-            display_tag = "[NOT CHECKED: statute not in tables]"
+        display_tag = "" if labels_off else "[NOT CHECKED: statute not in tables]"
         return {
             "canonical_id": canonical_id,
             "act_code": act_code,
-            "label": "NOT CHECKED",
+            "label": "DISABLED" if labels_off else "NOT CHECKED",
             "tier": None,
             "verification_status": "statute_not_in_tables",
             "status": "not_in_tables",
@@ -541,7 +566,7 @@ def check_statute_currency(
             "title_only": None,
             "text_available": False,
             "text": None,
-            "jurisdiction": "federal",
+            "jurisdiction": _store_jurisdiction(canonical_id),
             "valid_from": None,
             "valid_to": None,
             "amending_instrument": None,
@@ -601,7 +626,7 @@ def check_statute_currency(
         return {
             "canonical_id": canonical_id,
             "act_code": act_code,
-            "label": "NOT CHECKED",
+            "label": "DISABLED" if labels_off else "NOT CHECKED",
             "tier": None,
             "verification_status": "unverified",
             "status": "unknown",
@@ -610,7 +635,7 @@ def check_statute_currency(
             "ordinance_expiry_date": None,
             "title_only": None,
             "text_available": False,
-            "jurisdiction": "federal",
+            "jurisdiction": _store_jurisdiction(canonical_id),
             "valid_from": None,
             "valid_to": None,
             "amending_instrument": None,
@@ -670,7 +695,7 @@ def check_statute_currency(
             else:
                 tag = "[CHECKED, NO CHANGE FOUND]"
             label = "CHECKED, NO CHANGE FOUND"
-        elif v_status == "baseline_unverified":
+        elif v_status in BASELINE_STATUSES:
             tag = "[BASELINE TABLE: not checked online]"
             label = "BASELINE"
         else:
