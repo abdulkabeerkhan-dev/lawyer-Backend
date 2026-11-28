@@ -153,3 +153,10 @@ def test_schedule_json_text_is_readable():
     out = readable_statute_text(raw)
     assert out == "Section: 489-F\nBailable: Not bailable"
     assert readable_statute_text("Whoever dishonestly issues") == "Whoever dishonestly issues"
+
+
+def test_internal_pack_wording_is_scrubbed():
+    from legal_ai.synthesis.structured_memo_engine import _scrub
+
+    assert _scrub("No deadline stated in the pack; move now") == "No deadline stated in the sources found; move now"
+    assert _scrub("The evidence pack gives no period") == "the sources found gives no period" or "sources found" in _scrub("The evidence pack gives no period")
