@@ -503,32 +503,20 @@ def health_check():
 
     keyword_index = get_global_bm25_index()
 
+    # Public: status only. Collection names, row counts and model ids stay in the logs.
+    detail = {
+        "vector_status": vector_status,
+        "keyword_search": type(keyword_index).__name__ if keyword_index is not None else "disabled",
+        "job_state_storage": "shared_database" if check_query_jobs_table_exists() else "worker_local_fallback",
+        "model": CLAUDE_MODEL, "answer_model": CLAUDE_SYNTHESIS_MODEL, "backend": vector_backend,
+    }
+    if not vector_status.get("ok"):
+        print(f"[health] degraded: {detail}", file=sys.stderr, flush=True)
     return {
-
         "status": "ok" if vector_status.get("ok") else "degraded",
-
         "healthy": True,
-
         "degraded": not vector_status.get("ok"),
-
-        "retrieval": {
-            "backend": vector_backend,
-            "vector_status": vector_status,
-            "zilliz": vector_status,
-            "keyword_search": type(keyword_index).__name__ if keyword_index is not None else "disabled",
-        },
-
-        "job_state_storage": (
-            "shared_database" if check_query_jobs_table_exists() else "worker_local_fallback"
-        ),
-
-        "model": CLAUDE_MODEL,
-        "answer_model": CLAUDE_SYNTHESIS_MODEL,
-
-        "version": "2.5.1-search-optimized",
-
-        "build": os.environ.get("RAILWAY_GIT_COMMIT_SHA", os.environ.get("BUILD_SHA", "deploy-trigger"))[:7]
-
+        "build": os.environ.get("RAILWAY_GIT_COMMIT_SHA", os.environ.get("BUILD_SHA", "deploy-trigger"))[:7],
     }
 
 
@@ -14745,14 +14733,8 @@ async def get_api_judgment_pdf_endpoint(
 async def get_api_judgment_endpoint(
     judgment_id: str,
     request: Request,
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_agent)
+    authenticated_user_id: str = Depends(verify_clerk_session),
 ):
-    caller_identifier = None
-    if credentials and credentials.credentials:
-        try:
-            caller_identifier = await verify_clerk_session(credentials)
-        except Exception:
-            pass
 
     match_record = find_judgment_by_id_or_canonical(judgment_id)
     if not match_record:
@@ -14775,17 +14757,11 @@ async def get_judgment_pdf_endpoint(
 async def get_full_judgment(
     case_id: str,
     request: Request,
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_agent)
+    authenticated_user_id: str = Depends(verify_clerk_session),
 ):
     """Retrieves and reassembles full judgment text by exact UUID or canonical identifier.
-    Permits public access to reported judicial judgments (eliminates 401 drawer stall).
+    Signed-in users only: the app sends the Clerk token, and the collection must not be scrapable.
     """
-    caller_identifier = None
-    if credentials and credentials.credentials:
-        try:
-            caller_identifier = await verify_clerk_session(credentials)
-        except Exception:
-            pass
 
     match_record = find_judgment_by_id_or_canonical(case_id)
     if not match_record:
@@ -14834,7 +14810,7 @@ class UnifiedJudgmentSearchRequest(BaseModel):
     limit: Optional[int] = 15
 
 @app.get("/api/statutes")
-async def get_statute_acts_endpoint():
+async def get_statute_acts_endpoint(authenticated_user_id: str = Depends(verify_clerk_session)):
     """Lists all available legal codes, acts, and ordinances in the database."""
     from legal_ai.search.statute_search_service import get_all_statute_acts
     return get_all_statute_acts()
@@ -14857,7 +14833,7 @@ async def search_statutes_post_endpoint(payload: StatuteSearchRequest, authentic
     return search_statute_provisions(query=payload.query, act_code=payload.act_code, limit=payload.limit or 25)
 
 @app.get("/api/statutes/{canonical_id:path}")
-async def get_statute_provision_endpoint(canonical_id: str):
+async def get_statute_provision_endpoint(canonical_id: str, authenticated_user_id: str = Depends(verify_clerk_session)):
     """Retrieves authentic verbatim text and details of a single statutory provision."""
     from legal_ai.search.statute_search_service import get_provision_full_text
     prov = get_provision_full_text(canonical_id)
