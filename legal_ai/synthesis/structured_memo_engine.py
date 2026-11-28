@@ -62,7 +62,7 @@ HARD NON-NEGOTIABLE GROUNDING RULES:
 6. RECORDED RATIO DECIDENDI ONLY: For judicial precedents, state only the ratio decidendi as recorded in the pack. Never invent or synthesize unrecorded holdings.
 7. HONEST NOT FOUND REPORTING: If the evidence pack does not answer a sub-issue, you MUST state so under `not_found[]`. Failing visibly beats looking complete.
 8. PRECEDENT NOTES: For EVERY judicial precedent you rely on, add one entry to `precedent_notes[]` giving (a) `relevant_part`: the specific point of that judgment, taken from its recorded text in the pack (quote short phrases), that bears on the advocate's question, and (b) `relevance`: one or two sentences on how that point applies to the advocate's facts or question. Do not add notes for precedents you do not rely on.
-9. BRIEF FIELDS: Give every claim a short `heading` (3-8 words). Add up to 4 `key_facts` (the decisive practical facts: forum, deadline, limitation, appeal route, penalty), each with the evidence id it rests on, only where the pack supports it. Add up to 3 `follow_up_questions` the advocate is likely to ask next. `caveats` are points about the law or the client's facts for the advocate to check; never comment there on evidence items that are irrelevant (simply do not use them).
+9. BRIEF FIELDS: Give every claim a short `heading` (3-8 words). Add up to 4 `key_facts` (the decisive practical facts: forum, deadline, limitation, appeal route, penalty), each with the evidence id it rests on, only where the pack supports it. Add up to 3 `follow_up_questions` the advocate is likely to ask next. `caveats` are points about the law or the client's facts for the advocate to check; never comment there on evidence items that are irrelevant (simply do not use them). The advocate never sees the pack: in every text field write \"the sources found\" or name the authority, never \"the pack\", \"evidence pack\" or an E-number.
 10. STRICT JSON SCHEMA: You MUST format your entire response as a single, valid JSON object conforming exactly to the schema below. Do NOT output free conversational prose outside the JSON.
 
 REQUIRED JSON SCHEMA:
@@ -436,6 +436,14 @@ def _brief_renumber(text: str, num: Dict[str, int]) -> str:
     return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 
+_PACK_WORDS = re.compile(r"\b(?:the\s+)?(?:retrieved\s+|bounded\s+)?(?:evidence\s+)?pack\b", re.I)
+
+
+def _scrub(text: Any) -> str:
+    """Internal wording ("the evidence pack") never reaches the advocate."""
+    return _PACK_WORDS.sub("the sources found", str(text or ""))
+
+
 def build_answer_brief(memo_payload: Dict[str, Any], evidence_pack: BoundedEvidencePack) -> Dict[str, Any]:
     """Structured answer for the brief view: summary, key facts, points, checklist, things to verify,
     follow-ups and ONLY the authorities the answer relies on, numbered in the order they are cited."""
@@ -485,7 +493,7 @@ def build_answer_brief(memo_payload: Dict[str, Any], evidence_pack: BoundedEvide
                 "held": _holding_extract(it.ratio), "pdf_url": it.pdf_url or "",
             })
         elif it.item_type in ("statute_unit", "linked_caveat"):
-            unit = (it.unit_type or "provision").capitalize()
+            unit = (it.unit_type or "provision").replace("_", " ").capitalize()
             authorities.append({
                 "n": num[e], "kind": "statute", "act": it.statute_title or "",
                 "label": f"{unit} {it.number}".strip(), "heading": it.heading_description or "",
@@ -493,7 +501,7 @@ def build_answer_brief(memo_payload: Dict[str, Any], evidence_pack: BoundedEvide
                 "period": it.period or "", "trigger": it.trigger or "",
             })
 
-    return {
+    brief = {
         "version": 1,
         "summary": _brief_renumber(summary_raw, num),
         "key_facts": [{"label": str(f["label"]).strip(), "value": str(f["value"]).strip(),
@@ -509,6 +517,17 @@ def build_answer_brief(memo_payload: Dict[str, Any], evidence_pack: BoundedEvide
         "follow_ups": [str(q).strip() for q in (memo.get("follow_up_questions") or []) if str(q).strip()][:3],
         "authorities": authorities,
     }
+    brief["summary"] = _scrub(brief["summary"])
+    for f in brief["key_facts"]:
+        f["value"] = _scrub(f["value"])
+    for pt in brief["points"]:
+        pt["text"] = _scrub(pt["text"])
+    for k in ("checklist", "verify", "gaps", "follow_ups"):
+        brief[k] = [_scrub(x) for x in brief[k]]
+    for a in authorities:
+        if a.get("kind") == "case":
+            a["why"] = _scrub(a.get("why"))
+    return brief
 
 
 def execute_structured_memo_pipeline(
