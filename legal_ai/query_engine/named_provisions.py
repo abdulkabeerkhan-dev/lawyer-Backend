@@ -97,6 +97,9 @@ TOPIC_PROVISIONS: List[Tuple[str, List[str]]] = [
     (r"lis\s+pendens|pendency\s+of\s+(?:a\s+|the\s+)?suit|during\s+(?:the\s+)?pendency", ["TPA_1882_SEC_52"]),
     (r"ostensible\s+owner|bona\s+fide\s+purchaser", ["TPA_1882_SEC_41"]),
     (r"part\s+performance", ["TPA_1882_SEC_53A"]),
+    # PECA named without a section (e.g. "bail under PECA 2016 after FIA notice"): its procedure.
+    (r"\bpeca\b|electronic\s+crimes", ["PECA_2016_SEC_43", "PECA_2016_SEC_44", "PECA_2016_SEC_29"]),
+    (r"\bfia\b|federal\s+investigation\s+agency", ["FIA_1974_SEC_5"]),
     (r"fraudulent\s+transfer|transfer\w*\s+to\s+defeat|defeat\s+(?:or\s+delay\s+)?(?:the\s+)?creditors|(?=.*\b(?:gift\w*|hiba|sold|transferr?ed)\b)(?=.*\b(?:while|during|pending)\b.*\b(?:suit|decree|maintenance|recovery)\b)",
      ["TPA_1882_SEC_53"]),
     (r"pardah\s*nashin|parda\s*nashin|relinquish|tamleek|female\s+(?:legal\s+)?heir|deprived?\s+(?:her|of)\s+(?:of\s+)?(?:her\s+)?(?:shari\s+)?share",

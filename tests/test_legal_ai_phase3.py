@@ -471,7 +471,10 @@ class TestLegalAIPhase3(unittest.TestCase):
             log_runtime_diagnostic("RAW_SYNTHESIS_OUTPUT", "## Legal Issue\nWhether civil court has jurisdiction.\n\n## Relevant Provisions\n- PRPA 2009")
             output = buf.getvalue()
             self.assertIn("[RUNTIME LOG] RAW_SYNTHESIS_OUTPUT:", output)
-            self.assertIn("## Legal Issue", output)
+            # Logs carry a fingerprint (length, headers, hash), never the answer text: client facts
+            # must not end up in the logs.
+            self.assertIn("length=", output)
+            self.assertNotIn("Whether civil court has jurisdiction", output)
         finally:
             sys.stderr = old_stderr
 

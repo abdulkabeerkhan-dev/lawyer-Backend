@@ -1025,8 +1025,14 @@ def parse_statutory_citation(text: str, context: Optional[str] = None) -> Dict[s
                 resolved_act = "CONST_1973"
             elif any(w in search_context for w in ["punjab rented premises act", "rented premises act", "prpa 2009", "prpa", "rent tribunal", "special judge rent", "tenancy agreement", "leave to contest"]) and raw_prim.isdigit() and 1 <= int(raw_prim) <= 35:
                 resolved_act = "PRPA_2009"
+            elif any(w in search_context for w in ["companies act", "company bench", "companies ordinance"]):
+                # Bare section numbers in a company-law question are Companies Act sections.
+                resolved_act = "COMPANIES_1984" if any(w in search_context for w in ["1984", "companies ordinance"]) else "COMPANIES_2017"
             else:
-                resolved_act = "CPC_1908"
+                # The CPC has 158 sections; a bare higher number cannot be a CPC section
+                # (e.g. "Section 301" in a Companies Act question).
+                num = re.match(r"\d+", raw_prim)
+                resolved_act = "CPC_1908" if (num and int(num.group(0)) <= 158) else None
 
         prov_type = "article" if resolved_act in ("CONST_1973", "QSO_1984") else "section"
         return {
