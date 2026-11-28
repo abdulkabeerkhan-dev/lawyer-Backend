@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
-MAX_EXTRA = 6
+MAX_EXTRA = 4
 
 # Common names and abbreviations of the acts advocates cite most, mapped to store act codes.
 ACT_ALIASES: Dict[str, str] = {
@@ -51,7 +51,39 @@ ACT_ALIASES: Dict[str, str] = {
     "land acquisition act": "LAND_ACQUISITION_1894",
     "trusts act": "TRUST_1882",
     "legal practitioners and bar councils act": "LEGAL_PRACTITIONERS_BAR_COUNCILS_1973",
+    "p p c": "PPC_1860", "cr p c": "CRPC_1898", "c p c": "CPC_1908", "q s o": "QSO_1984",
+    "qanun e shahadat order 1984": "QSO_1984", "s r a": "SRA_1877", "t p a": "TPA_1882",
+    "registration act 1908": "REGISTRATION_1908", "limitation act 1908": "LIMITATION_1908",
 }
+
+# "S. 467, P.P.C.", "section 42 of the Specific Relief Act", "Art. 95 of Qanun-e-Shahadat", "Ss. 468/471 PPC"
+_REF_RE = re.compile(
+    r"\b((?i:S|Ss|Sec|Section|Sections|Art|Arts|Article|Articles))\.?\s*"
+    r"(\d{1,4}[A-Z]?(?:-[A-Z])?)(?:\s*\(\s*\w+\s*\))*"
+    r"(?:\s*(?:,|/|and|&)\s*\d{1,4}[A-Z]?(?:-[A-Z])?)*"
+    r"\s*,?\s*(?:of\s+(?:the\s+)?)?"
+    r"(P\.?\s?P\.?\s?C\.?|Cr\.?\s?P\.?\s?C\.?|C\.?\s?P\.?\s?C\.?|Q\.?\s?S\.?\s?O\.?|"
+    r"Qanun-?e-?Shahadat(?:\s+Order)?(?:,?\s*1984)?|"
+    r"(?:[A-Z][a-z]+\s+){1,5}(?:Act|Ordinance|Order)(?:,?\s*\d{4})?)",
+)
+
+
+def provisions_cited_in(texts: Iterable[str], index: "ActIndex", exists: Callable[[str], bool],
+                        have: Sequence[str], limit: int = 4) -> List[str]:
+    """Provisions that the retrieved judgments themselves cite, most-cited first."""
+    from collections import Counter
+    counts: Counter = Counter()
+    for t in texts:
+        for m in _REF_RE.finditer(t or ""):
+            unit = "article" if m.group(1).lower().startswith("art") else "section"
+            nums = re.findall(r"\d{1,4}[A-Z]?(?:-[A-Z])?", m.group(0)[: m.start(3) - m.start(0)])
+            for num in nums:
+                for cid in candidate_ids({"act": m.group(3), "unit": unit, "number": num}, index):
+                    if exists(cid):
+                        counts[cid] += 1
+                        break
+    have_set = set(have)
+    return [c for c, _ in counts.most_common() if c not in have_set][:limit]
 
 UNIT_CODES = {"section": "SEC", "article": "ART", "order": "ORD", "rule": "R"}
 
@@ -129,11 +161,10 @@ QUESTION:
 PROVISIONS ALREADY IN THE SOURCES:
 {have}
 
-List up to {n} further provisions of Pakistani statutes that a careful advocate would need to answer this question fully and that are NOT listed above: e.g. the limitation article, the evidence rule (Qanun-e-Shahadat Order), the registration or stamp rule, the procedural provision, the jurisdiction or appeal provision. Only provisions you are confident exist and are directly relevant; list none if the sources are already complete.
+Name the statutory provisions (at most {n}) that THIS question turns on and that are missing above: for example the provision creating the right, offence or remedy asked about, its punishment or procedure provision, or a limitation article if the question asks about time. Do not add generic provisions that any case might touch (general evidence, stamp or limitation rules) unless the question is about them. Only provisions you are sure exist in that act. An empty list is a good answer when the sources are complete.
 
-Reply with JSON only:
-{{"provisions": [{{"act": "Registration Act, 1908", "unit": "section", "number": "17", "id": "REGISTRATION_1908_SEC_17"}}]}}
-"id" uses the form ACT_YEAR_SEC_n / ACT_YEAR_ART_n (e.g. LIMITATION_1908_ART_113, QSO_1984_ART_17, TPA_1882_SEC_53A); give your best guess."""
+Reply with JSON only, in this shape:
+{{"provisions": [{{"act": "<full act name, year>", "unit": "section|article", "number": "<number>", "id": "<ACT_YEAR_SEC_n or ACT_YEAR_ART_n>"}}]}}"""
 
 
 def parse_refs(text: str) -> List[Dict[str, Any]]:
