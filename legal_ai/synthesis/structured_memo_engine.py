@@ -22,6 +22,31 @@ from legal_ai.verification.statute_evidence_verifier import (
     ClaimVerificationStatus
 )
 
+
+_SCHEDULE_SKIP = re.compile(r"source|verif|url|page|_id$|^id$|hash|status|scraped|updated|created|act_code|canonical", re.I)
+
+
+def readable_statute_text(text: Any) -> str:
+    """Some schedule entries (e.g. CrPC Schedule II) are stored as raw JSON records. Show them as
+    readable 'Field: value' lines; plain provision text is returned unchanged."""
+    t = str(text or "").strip()
+    if not t.startswith("{"):
+        return t
+    pairs: List[Tuple[str, str]] = []
+    try:
+        obj = json.loads(t)
+        if isinstance(obj, dict):
+            pairs = [(str(k), str(v)) for k, v in obj.items() if isinstance(v, (str, int, float)) and str(v).strip()]
+    except Exception:
+        pairs = re.findall(r'"([A-Za-z_ ]{2,40})"\s*:\s*"((?:[^"\\]|\\.)*)"', t)
+    lines = []
+    for k, v in pairs:
+        if _SCHEDULE_SKIP.search(k):
+            continue
+        label = k.replace("_", " ").strip().capitalize()
+        lines.append(f"{label}: {v.strip()}")
+    return "\n".join(lines) if lines else t
+
 logger = logging.getLogger(__name__)
 
 
@@ -308,10 +333,10 @@ def render_layer8_markdown(
                 lines.append(f"- **Time begins to run:** {it.trigger}")
             if it.quote_verified:
                 src = f" ({it.verification_label})" if it.verification_label else ""
-                lines.append(f"\n*Verbatim text — verified{src}:*\n> {it.text}\n")
+                lines.append(f"\n*Verbatim text — verified{src}:*\n> " + readable_statute_text(it.text).replace("\n", "\n> ") + "\n")
             else:
                 lines.append("\n*Text as extracted (check the current official text before quoting or filing):*\n"
-                             f"> {it.text}\n")
+                             "> " + readable_statute_text(it.text).replace("\n", "\n> ") + "\n")
             if it.footnotes:
                 lines.append(f"*Statutory annotations:* {'; '.join(it.footnotes)}\n")
 
@@ -464,7 +489,7 @@ def build_answer_brief(memo_payload: Dict[str, Any], evidence_pack: BoundedEvide
             authorities.append({
                 "n": num[e], "kind": "statute", "act": it.statute_title or "",
                 "label": f"{unit} {it.number}".strip(), "heading": it.heading_description or "",
-                "text": it.text or "", "verified": bool(getattr(it, "quote_verified", False)),
+                "text": readable_statute_text(it.text), "verified": bool(getattr(it, "quote_verified", False)),
                 "period": it.period or "", "trigger": it.trigger or "",
             })
 
