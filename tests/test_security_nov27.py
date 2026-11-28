@@ -247,3 +247,53 @@ def test_statute_search_falls_back_instead_of_crashing(monkeypatch):
     hits = asyncio.run(statute_search.search_statutes_hybrid("punishment for cheating dishonestly inducing delivery", top_k=5))
     assert hits and any(h.get("canonical_id") == "PPC_1860_SEC_420" for h in hits)
     assert asyncio.run(statute_search.search_statutes_hybrid("cheating", top_k=3, act_codes=["PPC_1860"])) is not None
+
+
+# ---- password sign-in without the new-device code ------------------------------------------
+
+@pytest.fixture
+def pw_client(monkeypatch):
+    import main
+    users = {"lawyer@firm.pk": {"id": "user_l", "password_enabled": True, "banned": False, "locked": False},
+             "banned@firm.pk": {"id": "user_b", "password_enabled": True, "banned": True, "locked": False}}
+    calls = []
+
+    def fake(method, path, body=None):
+        calls.append((method, path))
+        if path.startswith("/users?email_address="):
+            e = path.split("=", 1)[1].replace("%40", "@")
+            return [users[e]] if e in users else []
+        if path.endswith("/verify_password"):
+            return {"verified": True} if body["password"] == "right-pass" else None
+        if path == "/sign_in_tokens":
+            return {"token": "tkt_" + body["user_id"]}
+        return None
+    monkeypatch.setattr(main, "clerk_backend_request", fake)
+    monkeypatch.setattr(main, "is_user_deactivated", lambda uid: False)
+    main._PW_FAILS_BY_EMAIL.clear(); main._PW_TRIES_BY_IP.clear()
+    yield TestClient(main.app), calls
+    main._PW_FAILS_BY_EMAIL.clear(); main._PW_TRIES_BY_IP.clear()
+
+
+def test_password_sign_in_returns_ticket(pw_client):
+    c, _ = pw_client
+    r = c.post("/auth/password-sign-in", json={"email": "Lawyer@Firm.pk", "password": "right-pass"})
+    assert r.status_code == 200 and r.json() == {"ticket": "tkt_user_l"}
+
+
+def test_password_sign_in_same_message_for_wrong_password_and_unknown_email(pw_client):
+    c, calls = pw_client
+    a = c.post("/auth/password-sign-in", json={"email": "lawyer@firm.pk", "password": "nope"})
+    b = c.post("/auth/password-sign-in", json={"email": "nobody@firm.pk", "password": "nope"})
+    d = c.post("/auth/password-sign-in", json={"email": "banned@firm.pk", "password": "right-pass"})
+    assert a.status_code == b.status_code == d.status_code == 401
+    assert a.json() == b.json() == d.json()
+    assert not any(p == "/sign_in_tokens" for _, p in calls)
+
+
+def test_password_sign_in_locks_email_after_five_failures(pw_client):
+    c, _ = pw_client
+    for _ in range(5):
+        assert c.post("/auth/password-sign-in", json={"email": "lawyer@firm.pk", "password": "x"}).status_code == 401
+    r = c.post("/auth/password-sign-in", json={"email": "lawyer@firm.pk", "password": "right-pass"})
+    assert r.status_code == 429          # even the right password waits out the lock
