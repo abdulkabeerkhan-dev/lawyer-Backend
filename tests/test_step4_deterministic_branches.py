@@ -273,7 +273,8 @@ def test_land_4_revenue_jurisdiction_bar_civil_courts():
 
 def test_land_5_illegal_dispossession_act_2005():
     q = "Lawful owner dispossessed by land grabbers; complaint before Sessions Court for immediate restoration of possession under Section 3, 5, 8 Illegal Dispossession Act 2005."
-    _verify_gate_plan(q, "civil", ["ILLEGAL_DISPOSSESSION_2005_SEC_3", "ILLEGAL_DISPOSSESSION_2005_SEC_5", "ILLEGAL_DISPOSSESSION_2005_SEC_8"], ["489F", "FAMILY_COURTS"])
+    # The Act creates an offence tried by the Sessions Court on a complaint: a criminal proceeding.
+    _verify_gate_plan(q, "criminal", ["ILLEGAL_DISPOSSESSION_2005_SEC_3", "ILLEGAL_DISPOSSESSION_2005_SEC_5", "ILLEGAL_DISPOSSESSION_2005_SEC_8"], ["489F", "FAMILY_COURTS"])
 
 
 # =============================================================================
@@ -286,11 +287,15 @@ def test_cyber_1_unauthorized_access_hacking():
 
 def test_cyber_2_harassment_modesty_stalking():
     q = "Complaint before FIA Cyber Crime Wing for online harassment, cyberstalking, and blackmailing of female victim under Section 21 PECA 2016."
-    _verify_gate_plan(q, "cybercrime", ["PECA_2016_SEC_21", "PECA_2016_SEC_16"], ["FAMILY_COURTS", "PRPA", "FIO"])
+    # s.21 (modesty of a natural person) and s.24 (cyberstalking) are the offences; s.16 (identity
+    # information) is not engaged by harassment and stalking.
+    _verify_gate_plan(q, "cybercrime", ["PECA_2016_SEC_21", "PECA_2016_SEC_24"], ["FAMILY_COURTS", "PRPA", "FIO"])
 
 def test_cyber_3_identity_theft_fake_account():
     q = "Unauthorized use of identity information and creating fake social media account to impersonate complainant under Section 16 PECA 2016."
-    _verify_gate_plan(q, "cybercrime", ["PECA_2016_SEC_16", "PECA_2016_SEC_3"], ["FAMILY_COURTS", "PRPA", "FIO"])
+    # s.16 (unauthorised use of identity information) is the offence; s.3 (unauthorised access to an
+    # information system) is not engaged by creating a fake profile.
+    _verify_gate_plan(q, "cybercrime", ["PECA_2016_SEC_16"], ["FAMILY_COURTS", "PRPA", "FIO"])
 
 def test_ip_4_trademark_infringement_passing_off():
     q = "Counterfeit manufacturer using deceptively similar trademark; suit for trademark infringement and passing off under Section 40 and 46 Trade Marks Ordinance 2001."

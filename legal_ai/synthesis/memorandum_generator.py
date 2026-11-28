@@ -195,6 +195,11 @@ def purge_debug_warnings(text: str) -> str:
 
 
 
+    # Internal statute-currency bookkeeping: the status block and inline status tags are for logs,
+    # not for the advocate.
+    clean = re.sub(r'(?is)#{2,4}\s*Statutory Currency Verification Status.*?(?=\n\s*#{1,4}\s|\Z)', '', clean)
+    clean = re.sub(r'\s?\[(?:NOT CHECKED(?::[^\]]*)?|BASELINE TABLE:[^\]]*|CHECKED, NO CHANGE FOUND(?::[^\]]*)?)\]', '', clean)
+
     clean = re.sub(r'\n{3,}', '\n\n', clean).strip()
 
     clean = re.sub(r'\n---\s*$', '', clean).strip()

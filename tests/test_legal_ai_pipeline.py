@@ -162,11 +162,13 @@ class TestLegalAIPipeline(unittest.TestCase):
         provisions = ["Section 409 PPC", "Section 420 PPC"]
         verified = verify_current_law_for_provisions(provisions, query_text=self.sample_query)
         self.assertGreaterEqual(len(verified), 2)
+        # The query may add related provisions (e.g. CrPC bail sections); the PPC ones must be there.
+        verified = [v for v in verified if v["act_code"] == "PPC_1860"]
+        self.assertEqual({v["canonical_id"] for v in verified} >= {"PPC_1860_SEC_409", "PPC_1860_SEC_420"}, True)
         for v in verified:
-            self.assertIn("PPC_1860", v["act_code"])
             self.assertEqual(v["status"], "Active / In Force")
-            self.assertTrue(len(v["current_text"]) > 20)
-            self.assertTrue(v["is_verified"])
+            self.assertTrue(len(v["text"]) > 20)
+            self.assertTrue(v["tier"])  # review tier is reported, never a blanket "verified"
 
         ctx = format_current_law_context(verified)
         self.assertIn("Section 409", ctx)
@@ -243,7 +245,8 @@ class TestLegalAIPipeline(unittest.TestCase):
             self.assertTrue(sanitized[field], f"Field '{field}' has empty value")
 
         self.assertEqual(sanitized["source_type"], "Pinecone")
-        self.assertEqual(sanitized["verification_status"], "Verified Full Judgment")
+        # Unreviewed judgments are labelled as such, never as "Verified".
+        self.assertEqual(sanitized["verification_status"], "Full Judgment (unreviewed)")
         self.assertTrue(sanitized["pdf_url"].startswith("http"))
 
     def test_build_judgment_pdf_bytes_no_prototype_banner(self):

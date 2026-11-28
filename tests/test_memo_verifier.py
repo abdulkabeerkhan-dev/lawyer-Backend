@@ -131,13 +131,14 @@ def test_rule_d_unsourced_statute_fails(verifier):
     is_valid, reason, rec = verifier.verify_statutory_citation("Article 199 of the Constitution")
     assert is_valid is True
     assert rec is not None
-    assert rec.get("tier") == "text_layer_extracted"
+    assert len(rec.get("text") or "") > 50  # operative text is available
 
     # 2. Absent from store entirely
-    is_valid2, reason2, rec2 = verifier.verify_statutory_citation("Section 18 of the Arbitration Act, 1940")
+    # (the Arbitration Act, 1940 is now in the store; s.999 does not exist in it)
+    is_valid2, reason2, rec2 = verifier.verify_statutory_citation("Section 999 of the Arbitration Act, 1940")
     assert is_valid2 is False
 
-    memo = "Section 18 of the Arbitration Act, 1940 governs this proceeding."
+    memo = "Section 999 of the Arbitration Act, 1940 governs this proceeding."
     res = verifier.verify_memo(memo)
     assert res["passed"] is False
     unverified_notices = [notice for notice in res["disputed_notices"] if notice.get("unverified")]
