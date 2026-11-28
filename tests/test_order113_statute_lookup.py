@@ -58,7 +58,7 @@ def test_lookup_crpc_497():
     res = statute_lookup("What does section 497 of CrPC say?")
     assert res["status"] == "success"
     assert res["canonical_id"] == "CRPC_1898_SEC_497"
-    assert res["source_page"] in (167, "167")
+    assert str(res["source_page"]) == "147"  # page in the reviewed CrPC table
     assert res["content_hash"] is not None
     assert "TEXT NOT AVAILABLE IN VERIFIED STORE" in res["statutory_text"] or "non-bailable offence" in res["statutory_text"]
     assert res["no_model_call"] is True

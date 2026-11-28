@@ -201,6 +201,27 @@ def _table_provision(cid: str) -> Optional[Dict[str, Any]]:
     return rec
 
 
+def _overlay_table_review(rec: Dict[str, Any], cid: str) -> Dict[str, Any]:
+    """Carry the reviewed tables' findings onto a store record: a provision the review marked
+    disputed (e.g. FIO s.22, 'disputed - human check required') must be shown as disputed, and the
+    page / content hash of the reviewed copy are kept for citation."""
+    if rec.get("_table_overlay"):
+        return rec
+    rec["_table_overlay"] = True
+    t = _table_provision(cid)
+    if not t:
+        return rec
+    review = f"{t.get('tier') or ''} {t.get('verification_status') or ''}".lower()
+    if "disputed" in review or str(t.get("is_disputed")).lower() == "true":
+        rec["tier"] = "disputed"
+        rec["is_disputed"] = True
+        rec["quoting_allowed"] = False
+    for k in ("content_hash", "source_page", "period", "trigger"):
+        if not rec.get(k) and t.get(k):
+            rec[k] = t[k]
+    return rec
+
+
 class UnifiedStatuteStore:
     _instance = None
 
@@ -315,7 +336,7 @@ class UnifiedStatuteStore:
                 return self.get_by_canonical_id(f"LIMITATION_1908_{unit_str}_{clean_num}")
         res = self._by_cid.get(cid_clean)
         if res:
-            return res
+            return _overlay_table_review(res, cid_clean)
 
         # Check subsection variants: e.g. BENAMI_2017_SEC_4_2 -> BENAMI_2017_SEC_4
         m_base = re.match(r'^(.*_(?:SEC|ART|ORD)_[0-9A-Z]+)(?:_[0-9A-Za-z]+|-.*)?$', cid_clean)
@@ -377,7 +398,7 @@ class UnifiedStatuteStore:
         # 1. Direct lookup by (act, num)
         rec = self._by_act_num.get((act_upper, clean_num)) or self._by_act_num.get((act_upper, norm_num))
         if rec:
-            return rec
+            return _overlay_table_review(rec, str(rec.get("canonical_id") or "").upper()) if rec.get("canonical_id") else rec
 
         # 2. Canonical ID variants
         # Check prefix hints in provision_num
