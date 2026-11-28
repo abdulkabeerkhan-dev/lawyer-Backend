@@ -37,13 +37,15 @@ HARD NON-NEGOTIABLE GROUNDING RULES:
 6. RECORDED RATIO DECIDENDI ONLY: For judicial precedents, state only the ratio decidendi as recorded in the pack. Never invent or synthesize unrecorded holdings.
 7. HONEST NOT FOUND REPORTING: If the evidence pack does not answer a sub-issue, you MUST state so under `not_found[]`. Failing visibly beats looking complete.
 8. PRECEDENT NOTES: For EVERY judicial precedent you rely on, add one entry to `precedent_notes[]` giving (a) `relevant_part`: the specific point of that judgment, taken from its recorded text in the pack (quote short phrases), that bears on the advocate's question, and (b) `relevance`: one or two sentences on how that point applies to the advocate's facts or question. Do not add notes for precedents you do not rely on.
-9. STRICT JSON SCHEMA: You MUST format your entire response as a single, valid JSON object conforming exactly to the schema below. Do NOT output free conversational prose outside the JSON.
+9. BRIEF FIELDS: Give every claim a short `heading` (3-8 words). Add up to 4 `key_facts` (the decisive practical facts: forum, deadline, limitation, appeal route, penalty), each with the evidence id it rests on, only where the pack supports it. Add up to 3 `follow_up_questions` the advocate is likely to ask next. `caveats` are points about the law or the client's facts for the advocate to check; never comment there on evidence items that are irrelevant (simply do not use them).
+10. STRICT JSON SCHEMA: You MUST format your entire response as a single, valid JSON object conforming exactly to the schema below. Do NOT output free conversational prose outside the JSON.
 
 REQUIRED JSON SCHEMA:
 {
   "answer": "A mandatory, cohesive executive summary of exactly two to four sentences summarizing the overall legal position directly upfront before any detailed statutory or precedent breakdown.",
   "claims": [
     {
+      "heading": "Short headline of the point",
       "statement": "Asserted legal rule or application, quoting authentic statutory phrases in quotation marks.",
       "evidence_ids": ["E1"]
     }
@@ -56,6 +58,12 @@ REQUIRED JSON SCHEMA:
   ],
   "open_questions": [
     "Factual or evidentiary questions requiring clarification from the client or trial court record (e.g. whether time was of the essence under Section 55 Contract Act, 1872)."
+  ],
+  "key_facts": [
+    {"label": "Forum", "value": "Rent Tribunal", "evidence_id": "E1"}
+  ],
+  "follow_up_questions": [
+    "A question the advocate is likely to ask next."
   ],
   "precedent_notes": [
     {
@@ -388,6 +396,94 @@ def render_layer8_markdown(
     lines.append("*Statute text as held in the database (Pakistan Code, November 2026). Check the current official text before quoting or filing.*")
 
     return "\n".join(lines)
+
+
+def _brief_renumber(text: str, num: Dict[str, int]) -> str:
+    """Evidence ids (E7, [E7], "(E14, E15)") -> the brief's source numbers ([1][2]); unknown ids dropped."""
+    def one(m):
+        e = "E" + m.group(1)
+        return f"[{num[e]}]" if e in num else ""
+    t = re.sub(r"\[?\bE(\d+)\b\]?", one, str(text or ""))
+    t = re.sub(r"\(\s*((?:\[\d+\][,;\s]*)+)\)", lambda m: "".join(re.findall(r"\[\d+\]", m.group(1))), t)
+    t = re.sub(r"(\[\d+\])[,;\s]+(?=\[\d+\])", r"\1", t)
+    t = re.sub(r"\(\s*\)", "", t)
+    t = re.sub(r"\s+([.,;:])", r"\1", t)
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
+
+
+def build_answer_brief(memo_payload: Dict[str, Any], evidence_pack: BoundedEvidencePack) -> Dict[str, Any]:
+    """Structured answer for the brief view: summary, key facts, points, checklist, things to verify,
+    follow-ups and ONLY the authorities the answer relies on, numbered in the order they are cited."""
+    memo = memo_payload if isinstance(memo_payload, dict) else {}
+    items = evidence_pack.items
+    order: List[str] = []
+
+    def add(eid: Any) -> str:
+        e = str(eid or "").strip("[] ")
+        if e in items and e not in order:
+            order.append(e)
+        return e
+
+    summary_raw = ensure_executive_answer_paragraph(str(memo.get("answer", "")), memo, evidence_pack)
+    for e in re.findall(r"\bE(\d+)\b", summary_raw):
+        add("E" + e)
+    claims = [c for c in (memo.get("claims") or []) if isinstance(c, dict) and str(c.get("statement", "")).strip()]
+    claims_by_id: Dict[str, List[str]] = {}
+    for c in claims:
+        for e in re.findall(r"\bE(\d+)\b", str(c.get("statement", ""))):
+            add("E" + e)
+        for eid in c.get("evidence_ids") or []:
+            e = add(eid)
+            claims_by_id.setdefault(e, []).append(str(c.get("statement", "")).strip())
+    facts = [f for f in (memo.get("key_facts") or []) if isinstance(f, dict) and f.get("label") and f.get("value")][:4]
+    for f in facts:
+        add(f.get("evidence_id"))
+    notes: Dict[str, Dict[str, Any]] = {}
+    for n in memo.get("precedent_notes") or []:
+        if isinstance(n, dict) and n.get("evidence_id"):
+            notes[add(n["evidence_id"])] = n
+    num = {e: i + 1 for i, e in enumerate(order)}
+
+    authorities: List[Dict[str, Any]] = []
+    for e in order:
+        it = items[e]
+        if it.item_type == "judicial_precedent":
+            note = notes.get(e, {})
+            yr = re.search(r"\b(1[89]\d\d|20\d\d)\b", it.citation or "")
+            title = (it.case_title or "").strip()
+            authorities.append({
+                "n": num[e], "kind": "case", "citation": it.citation,
+                "title": "" if title.lower() in ((it.citation or "").lower(), "precedent", "judicial precedent") else title,
+                "court": it.court, "year": yr.group(1) if yr else (str(it.year) if it.year else ""),
+                "relevant_part": str(note.get("relevant_part") or "").strip(),
+                "why": str(note.get("relevance") or "").strip() or " ".join(dict.fromkeys(claims_by_id.get(e, []))),
+                "held": _holding_extract(it.ratio), "pdf_url": it.pdf_url or "",
+            })
+        elif it.item_type in ("statute_unit", "linked_caveat"):
+            unit = (it.unit_type or "provision").capitalize()
+            authorities.append({
+                "n": num[e], "kind": "statute", "act": it.statute_title or "",
+                "label": f"{unit} {it.number}".strip(), "heading": it.heading_description or "",
+                "text": it.text or "", "verified": bool(getattr(it, "quote_verified", False)),
+                "period": it.period or "", "trigger": it.trigger or "",
+            })
+
+    return {
+        "version": 1,
+        "summary": _brief_renumber(summary_raw, num),
+        "key_facts": [{"label": str(f["label"]).strip(), "value": str(f["value"]).strip(),
+                       "sources": [num[x] for x in [str(f.get("evidence_id") or "").strip("[] ")] if x in num]}
+                      for f in facts],
+        "points": [{"heading": str(c.get("heading") or "").strip(),
+                    "text": _brief_renumber(str(c.get("statement", "")), num),
+                    "sources": sorted({num[x] for x in (str(i).strip("[] ") for i in (c.get("evidence_ids") or [])) if x in num})}
+                   for c in claims],
+        "checklist": [str(q).strip() for q in (memo.get("open_questions") or []) if str(q).strip()],
+        "verify": [_brief_renumber(str(q), num) for q in (memo.get("caveats") or []) if str(q).strip()],
+        "gaps": [re.sub(r"^(?:not\s*found\s*:\s*)+", "", str(q).strip(), flags=re.I) for q in (memo.get("not_found") or []) if str(q).strip()],
+        "follow_ups": [str(q).strip() for q in (memo.get("follow_up_questions") or []) if str(q).strip()][:3],
+        "authorities": authorities,
+    }
 
 
 def execute_structured_memo_pipeline(

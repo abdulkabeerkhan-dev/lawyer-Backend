@@ -121,3 +121,26 @@ def test_precedent_note_explains_relevance_to_the_query():
     assert "**Relevant part of the judgment:** the tenant was bound to pay" in md
     assert "**Why it matters for your query:** Your tenant has not paid" in md
     assert "**What the court held:**" in md
+
+
+def test_brief_numbers_only_relied_authorities():
+    from legal_ai.synthesis.structured_memo_engine import build_answer_brief
+    pack = BoundedEvidencePack()
+    c1 = pack.add_case_precedent(citation="2012 SCMR 91", case_title="2012 SCMR 91", court="Supreme Court of Pakistan",
+                                 ratio="HEADNOTE: x---Default held proved and ejectment ordered.")
+    c2 = pack.add_case_precedent(citation="PLD 2025 SC 582", case_title="AI case", court="Supreme Court of Pakistan",
+                                 ratio="HEADNOTE: AI in adjudication.")
+    memo = {"answer": "Default is made out on the facts (E1).",
+            "claims": [{"heading": "Default without notice", "statement": "No demand notice is needed.", "evidence_ids": [c1]}],
+            "key_facts": [{"label": "Forum", "value": "Rent Tribunal", "evidence_id": c1}],
+            "open_questions": ["What are the arrears?"], "caveats": ["Check the agreement (E1)."],
+            "not_found": ["Not found: limitation period"], "follow_up_questions": ["Is registration mandatory?"],
+            "precedent_notes": [{"evidence_id": c1, "relevant_part": "default held proved", "relevance": "Your tenant has not paid."}]}
+    b = build_answer_brief(memo, pack)
+    assert b["summary"] == "Default is made out on the facts [1]."
+    assert [a["citation"] for a in b["authorities"]] == ["2012 SCMR 91"]          # the AI case is not shown
+    a = b["authorities"][0]
+    assert a["n"] == 1 and a["title"] == "" and a["year"] == "2012" and a["why"] == "Your tenant has not paid."
+    assert b["points"] == [{"heading": "Default without notice", "text": "No demand notice is needed.", "sources": [1]}]
+    assert b["key_facts"][0]["sources"] == [1] and b["verify"] == ["Check the agreement [1]."]
+    assert b["gaps"] == ["limitation period"] and b["follow_ups"] == ["Is registration mandatory?"]

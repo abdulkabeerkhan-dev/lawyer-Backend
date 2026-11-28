@@ -6235,8 +6235,16 @@ async def process_query_job_legal_ai(
 
 
 
+        _brief = None
+        if 'memo_json_payload' in locals() and 'bounded_evidence_pack' in locals() and bounded_evidence_pack:
+            try:
+                from legal_ai.synthesis.structured_memo_engine import build_answer_brief
+                _brief = build_answer_brief(memo_json_payload, bounded_evidence_pack)
+            except Exception as _brief_err:
+                logger.warning(f"answer brief skipped: {_brief_err}")
         final_payload = {
             "answer": clean_answer,
+            "brief": _brief,
             "response": clean_answer,
             "model_answer": clean_answer,
             "retrieval_health": retrieval_health,
