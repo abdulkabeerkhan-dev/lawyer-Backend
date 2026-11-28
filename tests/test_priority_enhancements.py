@@ -104,7 +104,7 @@ class TestPriorityEnhancements(unittest.TestCase):
     # Priority 2: Mandatory 2-to-4 Sentence Answer Paragraph
     # -------------------------------------------------------------------------
     def test_executive_answer_paragraph_enforced_in_layer8_markdown(self):
-        """Layer 8 markdown starts with Direct Legal Opinion and contains a 2-4 sentence executive summary."""
+        """Layer 8 markdown starts with Direct Legal Opinion and keeps the model's own summary."""
         pack = BoundedEvidencePack()
         pack.query_text = "Specific performance suit with completion date 15 September 2021."
         memo_payload = {
@@ -127,13 +127,10 @@ class TestPriorityEnhancements(unittest.TestCase):
         # Must start with Direct Legal Opinion
         self.assertTrue(md.startswith("### Direct Legal Opinion"))
 
-        # Extract answer paragraph under ### Direct Legal Opinion
+        # The opinion is the model's own text: no stock sentences are added or substituted
+        # (they used to insert e.g. an Article 113 time-bar whatever the facts were).
         first_section = md.split("### Direct Legal Opinion")[1].split("\n\n")[0].strip()
-        sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', first_section) if len(s.strip()) > 15]
-
-        self.assertGreaterEqual(len(sentences), 2, f"Expected at least 2 sentences, got {len(sentences)}: {first_section}")
-        self.assertLessEqual(len(sentences), 4, f"Expected at most 4 sentences, got {len(sentences)}: {first_section}")
-        self.assertIn("Article 113", first_section)
+        self.assertEqual(first_section, "The suit is barred by limitation.")
 
     def test_ensure_executive_answer_paragraph_preserves_valid_2_to_4_sentences(self):
         """Valid 2 to 4 sentence executive answers from LLM are preserved intact."""
