@@ -86,3 +86,24 @@ def test_pdf_from_another_court_is_refused():
     assert _court_conflict(head, "2012_PLD_SC_92") is True
     assert _court_conflict(head, "2012_PLD_PESH_92") is False
     assert _court_conflict(head, "2012_PLD_92") is False
+
+
+def test_court_coded_id_finds_that_courts_case(monkeypatch):
+    import main
+
+    class Q:
+        def __init__(self): self.vals = None
+        def select(self, *_): return self
+        def in_(self, col, vals): self.vals = vals; return self
+        def limit(self, *_): return self
+        def execute(self):
+            rows = [{"case_id": "2012_PLD_KAR_92", "neutral_citation": "PLD 2012 SC 92"},
+                    {"case_id": "2012_PLD_PESH_92", "neutral_citation": "PLD 2012 Pesh 92"}]
+            return type("R", (), {"data": [r for r in rows if r["neutral_citation"] in self.vals]})()
+
+    class SB:
+        def table(self, name): return Q()
+    monkeypatch.setattr(main, "supabase", SB())
+    assert main.lookup_court_coded_citation("2012_PLD_SC_92")["neutral_citation"] == "PLD 2012 SC 92"
+    assert main.lookup_court_coded_citation("2012_PLD_PESH_92")["neutral_citation"] == "PLD 2012 Pesh 92"
+    assert main.lookup_court_coded_citation("2012_PLD_92") is None
