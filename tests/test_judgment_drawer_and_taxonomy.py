@@ -53,9 +53,23 @@ def test_query_planner_decree_fraud():
     assert any(l.lane == "sec12_2_decree_fraud" for l in plan.search_lanes)
 
 
-def test_public_judgment_endpoint_drawer_no_401():
+def test_judgment_endpoint_requires_sign_in():
     client = TestClient(app)
-    # Test without Authorization header (Lovable slide-out drawer)
+    for path in ("/judgment/2016_YLR_2355", "/api/judgments/2016_YLR_2355", "/api/statutes"):
+        assert client.get(path).status_code == 401, path
+
+
+def test_signed_in_judgment_drawer():
+    from main import verify_clerk_session
+    app.dependency_overrides[verify_clerk_session] = lambda: "test_user"
+    try:
+        _signed_in_judgment_drawer()
+    finally:
+        app.dependency_overrides.pop(verify_clerk_session, None)
+
+
+def _signed_in_judgment_drawer():
+    client = TestClient(app)
     resp = client.get("/judgment/2016_YLR_2355")
     assert resp.status_code == 200
     data = resp.json()
@@ -68,12 +82,15 @@ def test_public_judgment_endpoint_drawer_no_401():
     assert "pdf_url" in data and len(data["pdf_url"]) > 0
 
 
-def test_public_api_judgment_endpoint_no_401():
-    client = TestClient(app)
-    resp = client.get("/api/judgments/2016_YLR_2355")
+def test_signed_in_api_judgment_endpoint():
+    from main import verify_clerk_session
+    app.dependency_overrides[verify_clerk_session] = lambda: "test_user"
+    try:
+        resp = TestClient(app).get("/api/judgments/2016_YLR_2355")
+    finally:
+        app.dependency_overrides.pop(verify_clerk_session, None)
     assert resp.status_code == 200
-    data = resp.json()
-    assert data["case_id"] == "2016_YLR_2355"
+    assert resp.json()["case_id"] == "2016_YLR_2355"
 
 
 def test_strict_high_court_reporter_taxonomy():
