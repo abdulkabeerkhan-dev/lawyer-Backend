@@ -2839,6 +2839,14 @@ async def process_query_job_legal_ai(
         precedent_cards=precedent_cards,
         planned_provisions=_planned_provisions,
     )
+    if bounded_evidence_pack.items and os.environ.get("COVERAGE_CHECK", "true").lower() in ("true", "1", "yes"):
+        try:
+            from legal_ai.query_engine.statute_router import add_coverage_provisions
+            _cov_added = await add_coverage_provisions(bounded_evidence_pack, effective_user_query)
+            if _cov_added:
+                logger.info(f"coverage check added {_cov_added}")
+        except Exception as _cov_err:
+            logger.warning(f"coverage check skipped: {_cov_err}")
     is_structured_mode = bool(bounded_evidence_pack.items)
 
     assistant = getattr(request, "assistant", None) or getattr(request, "agent", None) or ("counsel" if getattr(request, "category", "") == "drafting" else "jurist")
