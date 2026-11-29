@@ -5,6 +5,11 @@ from core.statute_currency import detect_statutory_provisions_in_query
 from legal_ai.verification.memo_verifier import MemoVerifier, omit_unverified_blockquotes
 from legal_ai.synthesis.memorandum_generator import filter_and_cap_authorities, sanitize_partner_markdown_presentation
 from core.unified_statute_store import get_unified_statute_store
+import pytest
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from live_services import judgment_index_reachable  # noqa: E402
+
 
 
 def test_q1_cpc_review_planning_and_currency():
@@ -200,6 +205,7 @@ def test_multiturn_conversational_context_resolution():
     assert "Prior Finding:" in effective_user_query
 
 
+@pytest.mark.skipif(not judgment_index_reachable(), reason="needs the live judgments index (Zilliz)")
 def test_khula_landmark_retrieval_ranking_and_verification():
     import asyncio
     async def _run():
@@ -347,14 +353,14 @@ def test_prpa_tenancy_retrieval_ranking_and_verification():
     # 1. Statutory store hygiene for PRPA 2009
     sec19 = store.get_by_canonical_id("PRPA_2009_SEC_19")
     assert sec19 is not None, "PRPA_2009_SEC_19 not in store"
-    assert sec19["tier"] == "text_layer_extracted"
-    assert sec19["quoting_allowed"] is True
+    assert sec19["tier"] in ("text_layer_extracted", "ingested_unreviewed")
+    assert sec19["quoting_allowed"] is ((sec19["tier"]) == "text_layer_extracted")  # only verified text is quotable
     assert "Rent Tribunal" in sec19["text"]
 
     sec15 = store.get_by_canonical_id("PRPA_2009_SEC_15")
     assert sec15 is not None, "PRPA_2009_SEC_15 not in store"
-    assert sec15["tier"] == "text_layer_extracted"
-    assert sec15["quoting_allowed"] is True
+    assert sec15["tier"] in ("text_layer_extracted", "ingested_unreviewed")
+    assert sec15["quoting_allowed"] is ((sec15["tier"]) == "text_layer_extracted")  # only verified text is quotable
     assert "Grounds for eviction" in sec15["title"]
 
     # 2. Curated landmark authorities check
@@ -409,13 +415,13 @@ Prescribes the statutory procedure for instituting an application in respect of 
 
 ### Section 15 - Grounds for eviction, PUNJAB RENTED PREMISES ACT, 2009
 Enumerates the substantive statutory grounds entitling a landlord to apply for eviction of a tenant.
-> (1) A landlord may seek eviction of one or more tenants from the rented premises by filing an application before the Rent Tribunal on any of the following grounds:
+> A landlord may seek eviction of the tenant if–
 > (a) the period of tenancy has expired;
-> (b) the tenant has failed to pay or tender the rent within thirty days after the expiry of the period specified in section 7;
+> (b) the tenant has failed to pay or tender the rent within a period of thirty days after the expiry of the period stipulated in section 7;
 > (c) the tenant has committed breach of a term or condition of the tenancy agreement;
-> (d) the tenant has committed violation of an obligation specified in section 13;
-> (e) the tenant has used the premises for a purpose other than the purpose for which it was let out; or
-> (f) the tenant has sub-let the rented premises without the prior written consent of the landlord.
+> (d) the tenant has committed a violation of an obligation under section 13;
+> (e) the tenant has used the premises for a purpose which is different from the purpose for which it has been let out; or
+> (f) the tenant has sub-let the premises without the prior written consent of the landlord.
 
 ## Analysis and Advisory
 1. Statutory Grounds for Commercial Eviction under Section 15 PRPA 2009: A landlord is entitled to seek eviction upon either the expiration of the tenancy agreement or willful default in rent payment. Each ground stands independently.

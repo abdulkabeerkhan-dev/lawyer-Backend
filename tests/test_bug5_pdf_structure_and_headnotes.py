@@ -21,6 +21,11 @@ from core.structural_judgment_segmenter import (
 )
 from core.content_classification import classify_judgment_content
 from core.case_store import get_case_by_identifier
+import pytest
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from live_services import case_store_reachable  # noqa: E402
+
 
 
 TYPE_A_TEXT = """Citation Name: 2022 SCMR 1500
@@ -163,6 +168,7 @@ def test_content_classification_guardrail_against_fake_full_judgments():
     assert classify_judgment_content(rec_type_a) == "full_judgment"
 
 
+@pytest.mark.skipif(not case_store_reachable(), reason="needs the live case store (Supabase/R2)")
 def test_case_store_hydrates_cld_cases_as_headnote_only():
     c1249 = get_case_by_identifier("2023 CLD 1249")
     assert c1249 is not None
