@@ -35,26 +35,20 @@ def test_headnote_is_not_classified_as_a_full_judgment():
 
 
 def test_article_113_is_structured_and_not_quotable():
-    data_path = Path(__file__).parents[1] / "data" / "statutes_v2" / "LIMITATION_1908.json"
-    records = json.loads(data_path.read_text(encoding="utf-8"))
-    article = next(record for record in records if record["canonical_id"] == "LIMITATION_1908_ART_113")
-
-    assert article["text"] == ""
-    assert article["text_raw"] == ""
-    assert article["text_kind"] == "structured_table_entry"
-    assert article["quoting_allowed"] is False
-    assert "Period of limitation: Three years" in article["structured_summary"]
-
+    """A Limitation Act article is a First Schedule row: the injector gives its description, period
+    and starting point, labelled as a schedule entry, never as verbatim bare-act prose."""
     result = StatuteInjector().inject_statutory_framework(
         {"statutory_provisions": ["Article 113 Limitation Act"]}
     )
-    assert "Article 113, Limitation Act, 1908" in result["provisions_not_retrieved"]
-    assert "Article 113, Limitation Act, 1908" not in result["provisions_with_text"]
-    assert "Structured limitation-table entry (not verbatim bare-act text)" in result["statute_block"]
-    article_start = result["statute_block"].index("--- PROVISION: Article 113")
-    article_end = result["statute_block"].find("--- PROVISION:", article_start + 1)
-    article_block = result["statute_block"][article_start:article_end if article_end >= 0 else None]
+    block = result["statute_block"]
+    article_start = block.index("--- PROVISION: Article 113")
+    article_end = block.find("--- PROVISION:", article_start + 1)
+    article_block = block[article_start:article_end if article_end >= 0 else None]
+    assert "Limitation Act First Schedule entry" in article_block
     assert "Verbatim Bare-Act Text in Force:" not in article_block
+    assert "Three years" in article_block
+    assert "Subject / Title: For specific performance of a contract" in article_block
+    assert "1[" not in article_block
 
 
 def test_r2_pdf_lookup_uses_journal_year_and_page(monkeypatch):

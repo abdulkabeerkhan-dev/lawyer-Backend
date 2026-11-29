@@ -1152,6 +1152,23 @@ def validate_statutory_citation(citation: str, default_act: str = None) -> Dict[
             "message": f"The base provision '{base_record.get('display_name')}' exists, but specific sub-provision ({parsed.get('subsection') or parsed.get('clause') or parsed.get('sub_rule')}) could not be verified in official text."
         }
 
+    # Not in the 13 reviewed tables, but a real provision of the statute corpus (e.g. Article 199 of
+    # the Constitution, Article 117 QSO): not a hallucination, just not reviewed.
+    try:
+        from core.unified_statute_store import get_unified_statute_store
+        corpus_rec = get_unified_statute_store().get_by_canonical_id(canonical_id)
+    except Exception:
+        corpus_rec = None
+    if corpus_rec:
+        return {
+            "is_valid": False,
+            "status": "statute_not_in_tables",
+            "canonical_id": canonical_id,
+            "display_name": corpus_rec.get("title") or citation,
+            "raw_citation": citation,
+            "message": f"'{citation}' is in the statute corpus but not in the reviewed lookup tables."
+        }
+
     return {
         "is_valid": False,
         "status": "unverified_provision",
@@ -1173,7 +1190,8 @@ def validate_citations_in_text(text: str) -> Dict[str, Any]:
         # Order / Rule
         r'\b(?:order|ord\.?|o\.?)\s*[ivxlcdm\d]+\s*(?:rule|r\.?)\s*\d+(?:\s*\(\s*\d+\s*\))?(?:\s*(?:of\s+the\s+)?cpc)?\b',
         # Article
-        r'\b(?:article|art\.?)\s*\d+[a-zA-Z]?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*(?:of\s+the\s+)?(?:constitution|qso))?\b',
+        r'\b(?:article|art\.?)\s*\d+[a-zA-Z]?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*,?\s*(?:of\s+the\s+)?(?:constitution|qso|limitation\s+act(?:,?\s*1908)?|qanun-?e-?shahadat(?:\s+order)?(?:,?\s*1984)?))?\b',
+
         # Section with Act
         r'(?<![\w\'])\b(?:section|sec\.?|s\.)\s*\d+(?:-[A-Za-z]+|[A-Za-z])?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*(?:of\s+the\s+)?(?:cpc|ppc|crpc|cnsa|prpa|mflo|limitation\s+act))?\b'
     ]
