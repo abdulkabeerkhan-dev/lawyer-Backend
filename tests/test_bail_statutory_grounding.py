@@ -27,9 +27,9 @@ class TestBailStatutoryGrounding(unittest.TestCase):
     def test_query_planner_classifies_as_post_arrest_bail(self):
         plan = create_deterministic_fallback_plan(self.bail_query)
         self.assertIn("post-arrest bail", plan.legal_domain)
-        self.assertIn("Section 496 CrPC", plan.provisions)
-        self.assertIn("Section 497 CrPC", plan.provisions)
-        self.assertIn("Section 498 CrPC", plan.provisions)
+        self.assertIn("CRPC_1898_SEC_496", plan.provisions)
+        self.assertIn("CRPC_1898_SEC_497", plan.provisions)
+        self.assertIn("CRPC_1898_SEC_498", plan.provisions)
         # Dedicated search lanes
         lane_names = [l["lane"] for l in plan.search_lanes]
         self.assertIn("bail_bailable_s496", lane_names)
