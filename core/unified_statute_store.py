@@ -190,6 +190,9 @@ def _table_provision(cid: str) -> Optional[Dict[str, Any]]:
         r = _TABLES_CACHE[act].get(alt)
     if not r:
         return None
+    # empty placeholder rows are not provisions (unless they record an omission)
+    if not str(r.get("text") or r.get("text_raw") or "").strip() and str(r.get("omitted", "")).lower() not in ("true", "1"):
+        return None
     rec = dict(r)
     rec["canonical_id"] = cid
     rec["text"] = clean_statute_text(rec.get("text") or rec.get("text_raw") or "")

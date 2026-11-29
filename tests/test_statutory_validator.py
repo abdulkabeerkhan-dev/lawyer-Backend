@@ -95,7 +95,8 @@ class TestStatutoryValidator(unittest.TestCase):
         for cit, cid in quarantined_citations:
             res = validate_statutory_citation(cit)
             self.assertFalse(res["is_valid"], f"Quarantined provision should be invalid: {cit}")
-            self.assertIn(res["status"], ["unverified_provision", "missing_act"])
+            # real provisions outside the reviewed tables report statute_not_in_tables
+            self.assertIn(res["status"], ["unverified_provision", "missing_act", "statute_not_in_tables"])
 
     def test_unverified_provision_detection(self):
         """Confirm non-existent or fabricated sections fail validation."""

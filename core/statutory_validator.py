@@ -1193,7 +1193,7 @@ def validate_citations_in_text(text: str) -> Dict[str, Any]:
         r'\b(?:article|art\.?)\s*\d+[a-zA-Z]?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*,?\s*(?:of\s+the\s+)?(?:constitution|qso|limitation\s+act(?:,?\s*1908)?|qanun-?e-?shahadat(?:\s+order)?(?:,?\s*1984)?))?\b',
 
         # Section with Act
-        r'(?<![\w\'])\b(?:section|sec\.?|s\.)\s*\d+(?:-[A-Za-z]+|[A-Za-z])?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*(?:of\s+the\s+)?(?:cpc|ppc|crpc|cnsa|prpa|mflo|limitation\s+act))?\b'
+        r'(?<![\w\'])\b(?:section|sec\.?|s\.)\s*\d+(?:-[A-Za-z]+|[A-Za-z])?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*,?\s*(?:of\s+the\s+)?(?:cpc|ppc|crpc|cnsa|prpa|mflo|limitation\s+act|code\s+of\s+civil\s+procedure|code\s+of\s+criminal\s+procedure|pakistan\s+penal\s+code|specific\s+relief\s+act|contract\s+act|transfer\s+of\s+property\s+act)(?:,?\s*\d{4})?)?\b'
     ]
 
     all_matches = set()

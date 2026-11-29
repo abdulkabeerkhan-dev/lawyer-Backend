@@ -167,12 +167,22 @@ def normalize_provision_string_to_canonical_id(s: str) -> Optional[str]:
             canonical_id += f"_{m_num.group(3).upper()}"
         if m_num.group(2) or m_num.group(3):
             store = get_unified_statute_store()
-            if store.get_by_canonical_id(canonical_id):
-                return canonical_id
+
+            def _exact(cid: str) -> bool:
+                # the store falls back to the base section for unknown sub-provisions; only an
+                # exact hit means this clause / subsection is a provision of its own
+                rec = store.get_by_canonical_id(cid)
+                return bool(rec) and str(rec.get("canonical_id") or "").upper() == cid.upper()
+
             if m_num.group(3):
-                subsection_id = f"{act_code}_{unit}_{num_str}_{m_num.group(2)}"
-                if store.get_by_canonical_id(subsection_id):
+                # keep a clause only when it is a provision of its own; otherwise keep the subsection
+                if _exact(canonical_id):
+                    return canonical_id
+                subsection_id = f"{act_code}_{unit}_{num_str}_{m_num.group(2)}" if m_num.group(2) else None
+                if subsection_id and store.get_by_canonical_id(subsection_id):
                     return subsection_id
+            elif store.get_by_canonical_id(canonical_id):
+                return canonical_id
             primary_id = f"{act_code}_{unit}_{num_str}"
             if store.get_by_canonical_id(primary_id):
                 return primary_id
