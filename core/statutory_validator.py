@@ -1025,8 +1025,14 @@ def parse_statutory_citation(text: str, context: Optional[str] = None) -> Dict[s
                 resolved_act = "CONST_1973"
             elif any(w in search_context for w in ["punjab rented premises act", "rented premises act", "prpa 2009", "prpa", "rent tribunal", "special judge rent", "tenancy agreement", "leave to contest"]) and raw_prim.isdigit() and 1 <= int(raw_prim) <= 35:
                 resolved_act = "PRPA_2009"
+            elif any(w in search_context for w in ["companies act", "company bench", "companies ordinance"]):
+                # Bare section numbers in a company-law question are Companies Act sections.
+                resolved_act = "COMPANIES_1984" if any(w in search_context for w in ["1984", "companies ordinance"]) else "COMPANIES_2017"
             else:
-                resolved_act = "CPC_1908"
+                # The CPC has 158 sections; a bare higher number cannot be a CPC section
+                # (e.g. "Section 301" in a Companies Act question).
+                num = re.match(r"\d+", raw_prim)
+                resolved_act = "CPC_1908" if (num and int(num.group(0)) <= 158) else None
 
         prov_type = "article" if resolved_act in ("CONST_1973", "QSO_1984") else "section"
         return {
@@ -1146,6 +1152,23 @@ def validate_statutory_citation(citation: str, default_act: str = None) -> Dict[
             "message": f"The base provision '{base_record.get('display_name')}' exists, but specific sub-provision ({parsed.get('subsection') or parsed.get('clause') or parsed.get('sub_rule')}) could not be verified in official text."
         }
 
+    # Not in the 13 reviewed tables, but a real provision of the statute corpus (e.g. Article 199 of
+    # the Constitution, Article 117 QSO): not a hallucination, just not reviewed.
+    try:
+        from core.unified_statute_store import get_unified_statute_store
+        corpus_rec = get_unified_statute_store().get_by_canonical_id(canonical_id)
+    except Exception:
+        corpus_rec = None
+    if corpus_rec:
+        return {
+            "is_valid": False,
+            "status": "statute_not_in_tables",
+            "canonical_id": canonical_id,
+            "display_name": corpus_rec.get("title") or citation,
+            "raw_citation": citation,
+            "message": f"'{citation}' is in the statute corpus but not in the reviewed lookup tables."
+        }
+
     return {
         "is_valid": False,
         "status": "unverified_provision",
@@ -1167,9 +1190,10 @@ def validate_citations_in_text(text: str) -> Dict[str, Any]:
         # Order / Rule
         r'\b(?:order|ord\.?|o\.?)\s*[ivxlcdm\d]+\s*(?:rule|r\.?)\s*\d+(?:\s*\(\s*\d+\s*\))?(?:\s*(?:of\s+the\s+)?cpc)?\b',
         # Article
-        r'\b(?:article|art\.?)\s*\d+[a-zA-Z]?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*(?:of\s+the\s+)?(?:constitution|qso))?\b',
+        r'\b(?:article|art\.?)\s*\d+[a-zA-Z]?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*,?\s*(?:of\s+the\s+)?(?:constitution|qso|limitation\s+act(?:,?\s*1908)?|qanun-?e-?shahadat(?:\s+order)?(?:,?\s*1984)?))?\b',
+
         # Section with Act
-        r'(?<![\w\'])\b(?:section|sec\.?|s\.)\s*\d+(?:-[A-Za-z]+|[A-Za-z])?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*(?:of\s+the\s+)?(?:cpc|ppc|crpc|cnsa|prpa|mflo|limitation\s+act))?\b'
+        r'(?<![\w\'])\b(?:section|sec\.?|s\.)\s*\d+(?:-[A-Za-z]+|[A-Za-z])?(?:\s*\(\s*\d+\s*\))?(?:\s*\(\s*[a-zA-Z]\s*\))?(?:\s*,?\s*(?:of\s+the\s+)?(?:cpc|ppc|crpc|cnsa|prpa|mflo|limitation\s+act|code\s+of\s+civil\s+procedure|code\s+of\s+criminal\s+procedure|pakistan\s+penal\s+code|specific\s+relief\s+act|contract\s+act|transfer\s+of\s+property\s+act)(?:,?\s*\d{4})?)?\b'
     ]
 
     all_matches = set()

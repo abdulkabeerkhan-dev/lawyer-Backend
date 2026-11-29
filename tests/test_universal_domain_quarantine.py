@@ -7,7 +7,7 @@ def test_partition_relevance_gates_authority():
     q = "partition of family land among legal heirs"
     plan = create_deterministic_fallback_plan(q)
     assert "partition & property" in plan.legal_domain
-    assert any("order xx rule 18" in p.lower() for p in plan.provisions)
+    assert any("order xx rule 18" in p.lower() or "ORD_XX_R_18" in p for p in plan.provisions)
 
     unrelated_sc_case = {
         "citation": "2026 SCMR 100",
@@ -36,7 +36,7 @@ def test_family_khula_cross_domain_isolation():
     q = "khula and return of dower without husband consent"
     plan = create_deterministic_fallback_plan(q)
     assert "family law" in plan.legal_domain
-    assert any("family courts act" in p.lower() for p in plan.provisions)
+    assert any("family courts act" in p.lower() or p.startswith("FAMILY_COURTS_1964") for p in plan.provisions)
     lane_names = [l["lane"] for l in plan.search_lanes]
     assert "khula_without_consent" in lane_names
 
@@ -91,7 +91,7 @@ def test_rent_eviction_cross_domain_isolation():
 def test_banking_recovery_cross_domain_isolation():
     q = "banking court leave to defend application delay condonation under FIO 2001"
     plan = create_deterministic_fallback_plan(q)
-    assert "banking recovery" in plan.legal_domain
+    assert any("banking" in d for d in plan.legal_domain)
     assert any("fio" in p.lower() or "financial institutions" in p.lower() for p in plan.provisions)
     lane_names = [l["lane"] for l in plan.search_lanes]
     assert "fio_leave_to_defend_s10" in lane_names

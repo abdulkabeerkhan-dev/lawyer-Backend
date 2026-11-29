@@ -62,7 +62,10 @@ def strip_copyright_and_branding(text: str) -> str:
         text = cit_match.group(1)
 
     # 1. Trailing or standalone copyright & portal footer blocks
-    text = re.sub(r'(?is)(?:Copyrights?|©|\bThis\s*site\s*is\s*developed\b).*?Oratier\s*Technologies.*?(?:Sitemap|\Z)', '', text)
+    # Bounded: the footer is a few lines. The old pattern ran to the END of the text when no
+    # "Sitemap" followed, deleting every page after a footer that appeared at a page break.
+    text = re.sub(r'(?is)(?:Copyrights?|©|\bThis\s*site\s*is\s*developed\b)[^\n]{0,200}?Oratier\s*Technologies'
+                  r'(?:\s*\(Pvt\.?\)\s*Ltd\.?)?(?:[^\n]{0,300}?\bSitemap\b)?', '', text)
     text = re.sub(r'(?is)\bThis\s*site\s*is\s*developed\s*&?\s*maintained\s*(?:by\s*)?Oratier\s*Technologies[^\n\r]*', '', text)
     text = re.sub(r'(?is)\bHelp\s*FAQ\'?s?\s*Sitemap\b', '', text)
     text = re.sub(r'(?is)Copyrights?\s*©?\s*\d*\s*(?:by\s*)?Oratier\s*Technologies\s*\(Pvt\.?\)?\s*Ltd\.?', '', text)

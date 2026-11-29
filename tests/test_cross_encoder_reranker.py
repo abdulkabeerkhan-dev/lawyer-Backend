@@ -63,7 +63,8 @@ def test_reranking_correctness_high_relevance_outranks():
     mock_item_1 = MagicMock(index=0, relevance_score=0.35)  # generic
     mock_res = MagicMock(results=[mock_item_0, mock_item_1])
 
-    with patch("voyageai.Client") as mock_client_cls:
+    with patch("voyageai.Client") as mock_client_cls, \
+            patch("legal_ai.ranking.cross_encoder_reranker.VOYAGE_API_KEY", "test-key"):
         mock_client = MagicMock()
         mock_client.rerank.return_value = mock_res
         mock_client_cls.return_value = mock_client
@@ -111,7 +112,8 @@ def test_metadata_and_original_scores_preserved():
     mock_item = MagicMock(index=0, relevance_score=0.88)
     mock_res = MagicMock(results=[mock_item])
 
-    with patch("voyageai.Client") as mock_client_cls:
+    with patch("voyageai.Client") as mock_client_cls, \
+            patch("legal_ai.ranking.cross_encoder_reranker.VOYAGE_API_KEY", "test-key"):
         mock_client = MagicMock()
         mock_client.rerank.return_value = mock_res
         mock_client_cls.return_value = mock_client
@@ -153,7 +155,8 @@ def test_timeout_triggers_graceful_fallback():
         }
     ]
 
-    with patch("voyageai.Client") as mock_client_cls:
+    with patch("voyageai.Client") as mock_client_cls, \
+            patch("legal_ai.ranking.cross_encoder_reranker.VOYAGE_API_KEY", "test-key"):
         mock_client = MagicMock()
         mock_client.rerank.side_effect = asyncio.TimeoutError("Connection timed out")
         mock_client_cls.return_value = mock_client

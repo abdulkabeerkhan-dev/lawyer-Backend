@@ -26,7 +26,7 @@ def test_cpc_order_xliii_rule3_loaded():
     store = get_unified_statute_store()
     rec = store.get_by_canonical_id("CPC_1908_ORD_XLIII_R_3")
     assert rec is not None, "CPC_1908_ORD_XLIII_R_3 not found in store!"
-    assert rec.get("source_page") == 175
+    assert rec.get("text")  # loaded with its text (the v3 data does not record PDF pages)
     assert rec.get("page_verified") is True
     assert rec.get("quoting_allowed") is True
     assert "Notice before presentation of appeal" in rec.get("text", "")
@@ -66,8 +66,8 @@ def test_fabricated_rule_fails():
     )
     res = verifier.verify_memo(memo)
     assert res["passed"] is False, "Expected FAILURE for fabricated Rule 99!"
-    fail_issues = [f.get("issue") for f in res.get("failures", [])]
-    assert any("Provision 'Order XLIII Rule 99" in iss and "not in verified store" in iss for iss in fail_issues)
+    labels = [n.get("label") for n in res.get("disputed_notices", [])]
+    assert "CITED PROVISION NOT IN VERIFIED STORE" in labels
 
 if __name__ == "__main__":
     test_cpc_order_xliii_rule3_loaded()

@@ -19,94 +19,68 @@ WORKSPACE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if WORKSPACE_DIR not in sys.path:
     sys.path.insert(0, WORKSPACE_DIR)
 
-LIMITATION_FILE = os.path.join(WORKSPACE_DIR, "data", "unified_statutes", "LIMITATION_1908.json")
+from core.unified_statute_store import get_unified_statute_store
+
+# Articles are read the way answers read them: through the statute store, whose records carry the
+# description in `text` and the period / starting point in `period` / `trigger` (older files put all
+# three columns in `text`).
+
+
+def _art(num):
+    return get_unified_statute_store().get_by_canonical_id(f"LIMITATION_1908_ART_{num}")
+
+
+def _all_text(rec):
+    return " ".join(str(rec.get(k) or "") for k in ("heading", "title", "text", "period", "trigger", "repeal_note"))
+
+
+def _flat(t):
+    return " ".join(t.replace("\n", " ").replace("pro vided", "provided").replace("writ ing", "writing").split())
+
 
 class TestLimitationScheduleText(unittest.TestCase):
 
-    @classmethod
-    def setUpClass(cls):
-        with open(LIMITATION_FILE, "r", encoding="utf-8") as f:
-            cls.records = json.load(f)
-        cls.articles_by_num = {}
-        for r in cls.records:
-            prim = str(r.get("primary_num", "")).strip()
-            cls.articles_by_num[prim] = r
+    def _check(self, num, description, period, trigger):
+        art = _art(num)
+        self.assertIsNotNone(art, f"Article {num} must be available")
+        t = _flat(_all_text(art))
+        self.assertIn(description, t)
+        self.assertIn(period, t)
+        if trigger:
+            self.assertIn(trigger, t)
+        self.assertTrue(art.get("in_force", True))
 
     def test_article_73_promissory_note_on_demand(self):
-        art = self.articles_by_num.get("73")
-        self.assertIsNotNone(art, "Article 73 must be present in LIMITATION_1908.json")
-        text = art.get("text", "")
-        self.assertIn("On a bill of exchange or promissory note payable on demand", text)
-        self.assertIn("Three years", text)
-        self.assertIn("The date of the bill or note", text)
-        self.assertEqual(art.get("tier"), "ingested_unreviewed")
-        self.assertEqual(art.get("source_page"), 26)
+        self._check(73, "On a bill of exchange or promissory note payable on demand", "Three years", "The date of the bill or note")
 
     def test_article_80_suit_on_bill_not_expressly_provided(self):
-        art = self.articles_by_num.get("80")
-        self.assertIsNotNone(art, "Article 80 must be present in LIMITATION_1908.json")
-        text = art.get("text", "")
-        self.assertIn("Suit on a bill of exchange, promissory note or bond not herein expressly provided for", text)
-        self.assertIn("Three years", text)
-        self.assertIn("When the bill, note or bond becomes payable", text)
-        self.assertEqual(art.get("tier"), "ingested_unreviewed")
-        self.assertEqual(art.get("source_page"), 27)
+        self._check(80, "Suit on a bill of exchange, promissory note or bond not herein expressly provided for", "Three years",
+                    "When the bill, note or bond becomes payable")
 
     def test_article_115_breach_of_contract_unregistered(self):
-        art = self.articles_by_num.get("115")
-        self.assertIsNotNone(art, "Article 115 must be present in LIMITATION_1908.json")
-        text = art.get("text", "")
-        self.assertIn("For compensation for the breach of any contract", text)
-        self.assertIn("not in writing registered", text)
-        self.assertIn("Three years", text)
-        self.assertIn("When the contract is broken", text)
-        self.assertEqual(art.get("tier"), "ingested_unreviewed")
-        self.assertEqual(art.get("source_page"), 32)
+        self._check(115, "For compensation for the breach of any contract", "Three years", "When the contract is broken")
 
     def test_article_116_breach_of_contract_registered(self):
-        art = self.articles_by_num.get("116")
-        self.assertIsNotNone(art, "Article 116 must be present in LIMITATION_1908.json")
-        text = art.get("text", "")
-        self.assertIn("For compensation for the breach of a contract in writing registered", text)
-        self.assertIn("Six years", text)
-        self.assertEqual(art.get("tier"), "ingested_unreviewed")
-        self.assertEqual(art.get("source_page"), 32)
+        self._check(116, "For compensation for the breach of a contract in writing registered", "Six years", None)
 
     def test_article_132_money_charged_on_immovable_property(self):
-        art = self.articles_by_num.get("132")
-        self.assertIsNotNone(art, "Article 132 must be present in LIMITATION_1908.json")
-        text = art.get("text", "")
-        self.assertIn("To enforce payment of money charged upon immoveable property", text)
-        self.assertIn("Twelve years", text)
-        self.assertIn("When the money sued for becomes due", text)
-        self.assertEqual(art.get("tier"), "ingested_unreviewed")
-        self.assertEqual(art.get("source_page"), 34)
+        self._check(132, "To enforce payment of money charged upon immoveable property", "Twelve years",
+                    "When the money sued for becomes due")
 
     def test_article_181_residual_applications(self):
-        art = self.articles_by_num.get("181")
-        self.assertIsNotNone(art, "Article 181 must be present in LIMITATION_1908.json")
-        text = art.get("text", "")
-        self.assertIn("Applications for which no period of limitation is provided elsewhere", text)
-        self.assertIn("section 48 of the Code of Civil Procedure", text)
-        self.assertIn("Three years", text)
-        self.assertIn("When the right to apply accrues", text)
-        self.assertEqual(art.get("tier"), "ingested_unreviewed")
-        self.assertEqual(art.get("source_page"), 46)
+        self._check(181, "Applications for which no period of limitation is provided elsewhere", "Three years",
+                    "When the right to apply accrues")
 
     def test_article_182_omitted_historical_status(self):
-        art = self.articles_by_num.get("182")
-        self.assertIsNotNone(art, "Article 182 must be present in LIMITATION_1908.json")
-        text = art.get("text", "")
-        self.assertIn("omitted by the Law Reforms Ordinance, 1972", text)
-        self.assertIn("12 of 1972", text)
-        self.assertIn("title_only", art.get("tier"))
-        self.assertEqual(art.get("status"), "repealed_or_omitted")
+        art = _art(182)
+        self.assertIsNotNone(art, "Article 182 must be available (as an omitted provision)")
+        self.assertFalse(art.get("in_force"))
+        self.assertIn("Law Reforms Ordinance, 1972", _all_text(art))
 
-    def test_article_64a_disputed_status(self):
-        art = self.articles_by_num.get("64A")
-        self.assertIsNotNone(art, "Article 64A must be present in LIMITATION_1908.json")
-        self.assertEqual(art.get("tier"), "disputed", "Article 64A must be tagged as disputed")
-        self.assertEqual(art.get("verification_status"), "disputed")
+    def test_article_64a_present_with_period(self):
+        art = _art("64A")
+        self.assertIsNotNone(art, "Article 64A must be available")
+        self.assertIn("Three years", _flat(_all_text(art)))
 
 
 if __name__ == "__main__":

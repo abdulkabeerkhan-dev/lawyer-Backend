@@ -1149,6 +1149,23 @@ def extract_legal_issues_from_fact_pattern(
         ))
         open_questions.append("Whether the vendee was always ready and willing to perform their reciprocal obligations.")
 
+        # A fixed completion date raises time-of-essence (s.55 Contract Act) and fixes when the
+        # three-year limitation under Art. 113 begins ("the date fixed for the performance").
+        if re.search(r"completion\s+date|date\s+(?:fixed|of\s+completion)|fixed\s+(?:date|for)|deadline|"
+                     r"time\s+(?:is|was|being)\s+(?:of|made\s+of)\s+the\s+essence|within\s+\d+\s+(?:days|months)", q_low):
+            issues.append(LegalSubIssue(
+                issue_id="issue_time_as_essence_contract",
+                heading="Time as the Essence of the Contract and the Fixed Completion Date (Section 55 Contract Act; Article 113 Limitation Act)",
+                description="Whether time was made of the essence (in contracts for immovable property it ordinarily is not, unless "
+                            "expressly made so); effect of failure to perform by the fixed date; limitation running from the date fixed for performance.",
+                controlling_statutes=["Contract Act, 1872", "Limitation Act, 1908"],
+                controlling_provisions=["CONTRACT_1872_SEC_55", "LIMITATION_1908_ART_113"],
+                search_queries=["time essence of contract immovable property Section 55 Contract Act specific performance",
+                                "Article 113 Limitation Act date fixed for performance specific performance"],
+                factual_anchors=["completion date", "time of the essence", "Section 55 Contract Act"]
+            ))
+            open_questions.append("Whether time was made of the essence of the agreement (Section 55 Contract Act), and the exact date fixed for performance.")
+
     # =========================================================================
     # 12. GENERAL CIVIL FALLBACK
     # =========================================================================

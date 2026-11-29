@@ -15,6 +15,11 @@ import asyncio
 import time
 from core.legal_query_planner import create_deterministic_fallback_plan
 from legal_ai.retrieval.unified_orchestrator import retrieve_candidates_parallel
+import pytest
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from live_services import judgment_index_reachable  # noqa: E402
+
 
 
 def test_civil_partition_benchmark_retrieval():
@@ -55,6 +60,7 @@ def test_benami_counterclaim_benchmark_retrieval():
     asyncio.run(_run())
 
 
+@pytest.mark.skipif(not judgment_index_reachable(), reason="needs the live judgments index (Zilliz)")
 def test_criminal_bail_benchmark_retrieval():
     async def _run():
         query = "Pre-arrest bail under section 498 CrPC in case of fraud and dishonestly inducing delivery of property under section 420 PPC"
@@ -75,6 +81,7 @@ def test_criminal_bail_benchmark_retrieval():
     asyncio.run(_run())
 
 
+@pytest.mark.skipif(not judgment_index_reachable(), reason="needs the live judgments index (Zilliz)")
 def test_family_khula_benchmark_retrieval():
     async def _run():
         query = "Dissolution of marriage by Khula and relinquishment of dower by wife under Family Courts Act 1964"

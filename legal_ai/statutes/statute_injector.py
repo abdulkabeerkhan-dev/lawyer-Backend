@@ -654,6 +654,15 @@ class StatuteInjector:
                 elif isinstance(stat_dict, str):
                     status = stat_dict
 
+            # Limitation Act articles are rows of the First Schedule (description / period / time from
+            # which the period runs), not bare-act prose: label them so, and title them by description.
+            is_schedule_row = bool(rec) and act_code == "LIMITATION_1908" and (
+                "_ART_" in str(rec.get("canonical_id") or "") or str(rec.get("provision_type")) == "article")
+            if is_schedule_row and raw_text:
+                desc = re.split(r"(?i)\bPeriod of limitation\b", raw_text)[0]
+                desc = re.sub(r"(?i)^\s*(?:article\s*)?\d+[A-Z]?\s*[:.\-—]+\s*", "", desc).strip(" .\n")
+                if desc:
+                    title = desc[:160]
             lines.append(f"--- PROVISION: {display_name} ---")
             lines.append(f"Status in Force: {status.replace('_', ' ').title()}")
             if title:
@@ -711,7 +720,11 @@ class StatuteInjector:
                     lines.append(f"- Punishment: {sched.get('punishment')}")
                     lines.append(f"- Trial Forum: {sched.get('triable_by')}")
 
-            if raw_text and len(raw_text) > 10:
+            if raw_text and len(raw_text) > 10 and is_schedule_row:
+                with_text.append(display_name)
+                lines.append("Limitation Act First Schedule entry (description, period, time from which period begins to run):")
+                lines.append(f'"{raw_text}"\n')
+            elif raw_text and len(raw_text) > 10:
                 with_text.append(display_name)
                 lines.append("Verbatim Bare-Act Text in Force:")
                 lines.append(f'"{raw_text}"\n')

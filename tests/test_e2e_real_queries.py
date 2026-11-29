@@ -27,6 +27,11 @@ from main import QueryRequest
 from legal_ai.query_engine.query_processor import process_query_job_legal_ai
 from legal_ai.statutes.statute_injector import inject_statutory_framework
 from core.legal_query_planner import create_deterministic_fallback_plan
+import pytest
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from live_services import model_reachable  # noqa: E402
+
 
 
 def check_statute_quotes_grounded(memo: str, injected_statutes: str) -> None:
@@ -146,6 +151,7 @@ def test_e2e_unseen_query_1_ppc_406_breach_of_trust():
     assert "Word Count:" not in memo
 
 
+@pytest.mark.skipif(not model_reachable(), reason="needs the Anthropic API and live retrieval")
 def test_e2e_unseen_query_2_specific_relief_act_specific_performance():
     query = (
         "What are the essential conditions for obtaining a decree for specific performance "
@@ -178,6 +184,7 @@ def test_e2e_unseen_query_2_specific_relief_act_specific_performance():
     assert "Word Count:" not in memo
 
 
+@pytest.mark.skipif(not model_reachable(), reason="needs the Anthropic API and live retrieval")
 def test_e2e_unseen_query_3_limitation_promissory_note():
     query = (
         "What is the limitation period for instituting a suit for recovery of money "

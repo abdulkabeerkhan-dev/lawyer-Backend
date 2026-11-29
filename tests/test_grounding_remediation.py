@@ -159,7 +159,7 @@ def test_acceptance_query_3_injunction_breach_order_39_rule_2a():
     statute_block = injected_result["statute_block"]
     assert "Rule 2" in statute_block
     assert "disobedience" in statute_block.lower()
-    assert "detained in [...] prison" in statute_block.lower()
+    assert re.search(r"detained in (?:\[\.\.\.\]\s*|\.\.\.\s*|the civil\s+)?prison", statute_block.lower())
 
     # Step 4: Claim verifier routes Rule 2A assertions to Rule 2(3) (2006 YLR 2758)
     memo_with_rule_2a_claim = (

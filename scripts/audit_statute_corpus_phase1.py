@@ -63,7 +63,7 @@ def audit_record(rec: Dict[str, Any], act_code: str) -> List[Dict[str, str]]:
     # 6. Truncated text / cut off
     if len(text) < 40 and not any(k in text.lower() for k in ["omitted", "repealed", "deleted"]):
         issues.append({"type": "truncated_text", "severity": "text_corrupting", "detail": f"Extremely short text ({len(text)} chars) without omit flag"})
-    elif text[-1] not in ('.', ':', ';', '"', "'", ')', ']', '}', '?', '—', '-'):
+    elif text[-1] not in ('.', ':', ';', '"', "'", ')', ']', '}', '?', '—', '-', '*'):  # '* * *' marks an omitted sub-section
         if len(text.splitlines()) > 2:
             issues.append({"type": "truncated_text", "severity": "moderate", "detail": f"Dangling sentence end: '{text[-30:]}'"})
 

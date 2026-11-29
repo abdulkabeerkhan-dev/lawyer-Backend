@@ -5,6 +5,11 @@ from main import app, find_judgment_by_id_or_canonical, clean_court_name, infer_
 from core.court_taxonomy import get_effective_court
 from core.statute_currency import detect_statutory_provisions_in_query
 from core.legal_query_planner import create_deterministic_fallback_plan
+import pytest
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from live_services import case_store_reachable  # noqa: E402
+
 
 
 def test_apex_citation_court_taxonomy():
@@ -59,6 +64,7 @@ def test_judgment_endpoint_requires_sign_in():
         assert client.get(path).status_code == 401, path
 
 
+@pytest.mark.skipif(not case_store_reachable(), reason="needs the live case store (Supabase/R2)")
 def test_signed_in_judgment_drawer():
     from main import verify_clerk_session
     app.dependency_overrides[verify_clerk_session] = lambda: "test_user"
