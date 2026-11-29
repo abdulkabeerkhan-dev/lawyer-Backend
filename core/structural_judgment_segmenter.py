@@ -223,7 +223,9 @@ class StructuralJudgmentSegmenter:
         """Strips HTML tags, portal navigation, and scraping headers/footers."""
         t = re.sub(r'<[^>]+>', ' ', text)
         # Multi-line Oratier / PLD copyright and footer blocks
-        t = re.sub(r'(?is)(?:Copyrights?|©|\(c\)).*?(?:Oratier\s*Technologies|Help\s*FAQ\'?s\s*Sitemap|All\s*Rights\s*Reserved).*?(?:\n\s*\n|\Z)', '', t)
+        # One footer line, bounded. "(c)" is not a copyright mark here: clause references such as
+        # "section 4(c)" started a match that deleted everything up to the footer.
+        t = re.sub(r'(?i)(?:Copyrights?|©)[^\n]{0,200}?(?:Oratier\s*Technologies|Help\s*FAQ\'?s\s*Sitemap|All\s*Rights\s*Reserved)[^\n]{0,300}', '', t)
         t = re.sub(r'(?is)\bThis\s*site\s*is\s*developed\s*&?\s*maintained\s*(?:by\s*)?Oratier\s*Technologies[^\n\r]*', '', t)
         t = re.sub(r'(?is)\bHelp\s*FAQ\'?s?\s*Sitemap\b', '', t)
         t = re.sub(r'(?i)(?:Citation Name:\s*[^\n]+|Bookmark this Case)', '', t)
@@ -264,7 +266,7 @@ class StructuralJudgmentSegmenter:
         byline_pattern = re.compile(
             r'(?:(?<=\n)|(?<=^))[ \t]*'
             r'([A-Z][A-Za-z0-9 \t\.,\(\)\'\-]{2,90}?'
-            r'(?:,?[ \t]*(?:C\.?[ \t]*J\.?|J\.?|JJ\.?|CHIEF\s+JUSTICE|JUSTICE))\s*(?:---|:---))[ \t]*'
+            r'(?:,?[ \t]*(?:C\.?[ \t]*J\.?|J\.?|JJ\.?|CHIEF\s+JUSTICE|JUSTICE))\s*:?-{2,})[ \t]*'  # "J.--" and "J.---" both occur
         )
 
         m = byline_pattern.search(clean)
@@ -302,7 +304,7 @@ class StructuralJudgmentSegmenter:
 
             # 3. Strip any trailing copyright notices from order_part
             order_part = re.sub(
-                r'(?is)(?:Copyrights?|©|\(c\)).*?(?:Oratier\s*Technologies|Help\s*FAQ\'?s\s*Sitemap|All\s*Rights\s*Reserved).*?(?:\n\s*\n|\Z)',
+                r'(?i)(?:Copyrights?|©)[^\n]{0,200}?(?:Oratier\s*Technologies|Help\s*FAQ\'?s\s*Sitemap|All\s*Rights\s*Reserved)[^\n]{0,300}',
                 '', order_part
             ).strip()
 
